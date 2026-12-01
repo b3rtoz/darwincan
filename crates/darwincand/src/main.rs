@@ -26,9 +26,9 @@ Options:
                     (default: vcan0)
   --no-vcan         Do not create the default vcan0
   --no-hardware     Do not look for USB CAN adapters
-  --names <file>    Keep the names of hardware interfaces in this file,
-                    so that each adapter channel is called the same every
-                    time (default: interfaces, beside the default socket)
+  --names <file>    Keep the names given to hardware interfaces with
+                    'canctl link set <interface> name <name>' in this
+                    file (default: interfaces, beside the default socket)
   --timing-log <ms> Log whatever holds a frame up for longer than this:
                     an adapter slow to take it, or the daemon's own
                     threads being woken late (for finding timing faults)
@@ -190,7 +190,7 @@ fn run(options: Options) -> ExitCode {
             Some(path) => daemon.keep_names_in(&path),
             None => eprintln!(
                 "darwincand: no home directory to keep interface names in; \
-                 they may change from one start to the next (see --names)"
+                 a name given to an interface is lost when the daemon stops (see --names)"
             ),
         }
     }

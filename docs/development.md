@@ -82,7 +82,7 @@ The tests are in these places:
 
 1. Put it in `crates/darwincand/src/backends/<name>/`. Keep the protocol's encoding and decoding as pure functions in `proto.rs`, with unit tests built from the reference driver's structures.
 2. Implement `darwincand::Backend` for a channel: `start`, `stop`, `transmit`, and `confirms_transmission` if the adapter reports each frame it sent. Deliver received frames and those reports through the `InterfaceHandle`, converting the adapter's timestamps with `backends::timesync::TimeSync`.
-3. Give each channel an identity with `backends::identity`, so that it keeps its interface name.
+3. Give each channel an identity with `backends::identity`, so that a name set for it can be kept.
 4. Register the USB ids in `backends/mod.rs` (`try_attach`).
 5. Refuse what the adapter cannot do (listen-only, CAN FD, a bitrate) with a message.
 6. Test it on the adapter (see below), record the run, and add the adapter to [hardware.md](hardware.md) with its real status.

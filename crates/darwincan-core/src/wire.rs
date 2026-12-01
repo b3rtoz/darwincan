@@ -25,7 +25,7 @@ use crate::{
 /// The version of the protocol this build speaks, carried in every
 /// message header. Daemon and client must agree on it exactly; it goes
 /// up with every change to a message.
-pub const PROTOCOL_VERSION: u16 = 7;
+pub const PROTOCOL_VERSION: u16 = 8;
 const HEADER_LEN: usize = 8;
 /// Upper bound on a payload, to keep a corrupt header from allocating wildly.
 /// The longest J1939 message (117 MB) fits.
@@ -145,6 +145,20 @@ impl LinkState {
 /// The interface name that opens a raw socket on every interface.
 pub const ANY_INTERFACE: &str = "any";
 
+/// A name that is kept for an adapter channel: it has that name every
+/// time it is attached, and nothing else gets it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptName {
+    pub name: String,
+    /// Which adapter channel the name is kept for, in words.
+    pub adapter: String,
+    /// True if the adapter has no serial number of its own and is known
+    /// by the USB port it is plugged into: the name is that port's.
+    pub by_port: bool,
+    /// Whether that adapter channel is attached right now.
+    pub attached: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IfaceInfo {
     /// The interface's number, from 1: what a frame received on a socket
@@ -212,6 +226,14 @@ pub enum Message {
         name: String,
         new_name: String,
     },
+    /// Keep a name for its adapter channel no longer. Answered with `Ok`,
+    /// or `Error` if the name is not kept. An interface that has the name
+    /// goes on having it.
+    IfaceForget {
+        name: String,
+    },
+    /// Ask for the names that are kept. Answered with `KeptNames`.
+    ListKeptNames,
     /// Ask for an `Ok` once everything sent before this has been handled.
     Sync,
     /// Open the connection as a broadcast manager on an interface.
@@ -282,6 +304,7 @@ pub enum Message {
         reason: IsoTpFailure,
     },
     Ifaces(Vec<IfaceInfo>),
+    KeptNames(Vec<KeptName>),
     /// The answer to an acknowledged request that was not carried out,
     /// in the place its `Ok` would have had.
     Refused {
@@ -331,6 +354,8 @@ const T_J1939_BIND: u16 = 20;
 const T_J1939_CONNECT: u16 = 21;
 const T_J1939_FILTERS: u16 = 22;
 const T_J1939_SEND: u16 = 23;
+const T_IFACE_FORGET: u16 = 24;
+const T_LIST_KEPT_NAMES: u16 = 25;
 const T_OK: u16 = 64;
 const T_ERROR: u16 = 65;
 const T_FRAME: u16 = 66;
@@ -344,6 +369,7 @@ const T_DROPPED: u16 = 73;
 const T_LINK_STATE: u16 = 74;
 const T_J1939_DATA: u16 = 75;
 const T_J1939_NOTICE: u16 = 76;
+const T_KEPT_NAMES: u16 = 77;
 
 /// The other end of a connection speaks another version of the protocol:
 /// daemon and client come from different builds.
@@ -591,6 +617,11 @@ impl Message {
                 put_str(out, new_name);
                 T_IFACE_RENAME
             }
+            Message::IfaceForget { name } => {
+                put_str(out, name);
+                T_IFACE_FORGET
+            }
+            Message::ListKeptNames => T_LIST_KEPT_NAMES,
             Message::Sync => T_SYNC,
             Message::OpenBcm { ifname } => {
                 put_str(out, ifname);
@@ -727,6 +758,15 @@ impl Message {
                 }
                 T_IFACES
             }
+            Message::KeptNames(list) => {
+                out.extend_from_slice(&(list.len() as u16).to_le_bytes());
+                for k in list {
+                    put_str(out, &k.name);
+                    put_str(out, &k.adapter);
+                    out.push(u8::from(k.by_port) | u8::from(k.attached) << 1);
+                }
+                T_KEPT_NAMES
+            }
         };
         let payload_len = (out.len() - start - HEADER_LEN) as u32;
         out[start..start + 2].copy_from_slice(&ty.to_le_bytes());
@@ -812,6 +852,8 @@ impl Message {
                 name: r.string()?,
                 new_name: r.string()?,
             },
+            T_IFACE_FORGET => Message::IfaceForget { name: r.string()? },
+            T_LIST_KEPT_NAMES => Message::ListKeptNames,
             T_SYNC => Message::Sync,
             T_OPEN_BCM => Message::OpenBcm {
                 ifname: r.string()?,
@@ -938,6 +980,22 @@ impl Message {
                     });
                 }
                 Message::Ifaces(list)
+            }
+            T_KEPT_NAMES => {
+                let n = usize::from(r.u16()?);
+                let mut list = Vec::with_capacity(n.min(256));
+                for _ in 0..n {
+                    let name = r.string()?;
+                    let adapter = r.string()?;
+                    let flags = r.u8()?;
+                    list.push(KeptName {
+                        name,
+                        adapter,
+                        by_port: flags & 1 != 0,
+                        attached: flags & 2 != 0,
+                    });
+                }
+                Message::KeptNames(list)
             }
             _ => return Err(bad("unknown message type")),
         };
@@ -1204,6 +1262,24 @@ mod tests {
                 name: "can0".into(),
                 new_name: "chassis".into(),
             },
+            Message::IfaceForget {
+                name: "chassis".into(),
+            },
+            Message::ListKeptNames,
+            Message::KeptNames(vec![
+                KeptName {
+                    name: "chassis".into(),
+                    adapter: "PCAN-USB FD serial 0000002A channel 1".into(),
+                    by_port: false,
+                    attached: true,
+                },
+                KeptName {
+                    name: "can0".into(),
+                    adapter: "PCAN-USB at USB 00 port 1.2".into(),
+                    by_port: true,
+                    attached: false,
+                },
+            ]),
             Message::Dropped { total: 1 << 40 },
             Message::OpenJ1939 {
                 ifname: "can0".into(),

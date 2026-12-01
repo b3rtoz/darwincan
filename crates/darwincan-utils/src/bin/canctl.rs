@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use darwincan::{BusConfig, Control, Frame, Id, IfaceInfo, RawSocket};
+use darwincan::{BusConfig, Control, Frame, Id, IfaceInfo, KeptName, RawSocket};
 use darwincan_utils::{fail, usage};
 
 const TOOL: &str = "canctl";
@@ -23,8 +23,13 @@ Commands:
                              changed while it is down; they are remembered,
                              so a later 'set <interface> up' reuses them.
                              'name' calls the interface something else from
-                             now on; a hardware interface has to be down,
-                             and its adapter keeps the name.
+                             now on; a hardware interface has to be down.
+                             Its adapter has that name every time it is
+                             plugged in, and nothing else gets it. Without
+                             one an adapter is called the first can<N> that
+                             is free; 'set can0 name can0' keeps that too.
+  forget <name>              Keep a name for its adapter no longer. 'show'
+                             lists the names that are kept.
   add <name> type vcan       Create a virtual CAN interface
   delete <name>              Remove a virtual CAN interface (also: del)
   latency <interface> [n]    Measure delivery latency between two clients on
@@ -117,6 +122,7 @@ enum Command {
     AddVcan(String),
     Delete(String),
     Latency(String, usize),
+    Forget(String),
     Help,
 }
 
@@ -295,6 +301,8 @@ fn parse_command(args: &[&str]) -> Result<Command, String> {
             Some((name, [] | ["type", "vcan"])) => Ok(Command::Delete(name.to_string())),
             _ => Err("expected: delete <name>".into()),
         },
+        ["forget", name] => Ok(Command::Forget(name.to_string())),
+        ["forget", ..] => Err("expected: forget <name>".into()),
         ["latency", ifname] => Ok(Command::Latency(ifname.to_string(), 2000)),
         ["latency", ifname, n] => match n.parse() {
             Ok(n) if n > 0 => Ok(Command::Latency(ifname.to_string(), n)),
@@ -367,6 +375,7 @@ fn main() -> ExitCode {
         Command::AddVcan(name) => text(Control::connect().and_then(|c| c.add_vcan(&name))),
         Command::Delete(name) => text(Control::connect().and_then(|c| c.del_vcan(&name))),
         Command::Latency(ifname, n) => text(latency(&ifname, n)),
+        Command::Forget(name) => text(Control::connect().and_then(|c| c.forget(&name))),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -402,6 +411,7 @@ fn set(
     // An interface is renamed while it is down: before it goes up, or
     // after it has come down.
     let mut name = ifname.to_string();
+    let named = rename.is_some();
     let mut rename = rename;
     if state == Some(true) {
         if let Some(new) = rename.take() {
@@ -418,8 +428,44 @@ fn set(
     }
     if let Some(new) = rename {
         text(ctl.rename(&name, &new))?;
+        name = new;
+    }
+    // A name given to an adapter that cannot be told from another of its
+    // kind stays with the port, which its user has to know.
+    if named {
+        if let Some(kept) = text(ctl.kept_names())?
+            .iter()
+            .find(|k| k.name == name && k.by_port && k.attached)
+        {
+            eprintln!("{TOOL}: {}", port_warning(kept));
+        }
     }
     Ok(())
+}
+
+fn port_warning(kept: &KeptName) -> String {
+    format!(
+        "{} is kept for {}: the adapter has no serial number, so the name \
+         belongs to that USB port. In another port the adapter gets another name.",
+        kept.name, kept.adapter
+    )
+}
+
+/// What `show` says after an interface whose name is kept.
+fn kept_note(kept: &KeptName) -> &'static str {
+    if kept.by_port {
+        "  (name kept for this USB port)"
+    } else {
+        "  (name kept)"
+    }
+}
+
+/// The line `show` prints for a name kept for an adapter that is away.
+fn away_line(kept: &KeptName) -> String {
+    format!(
+        "{:<8} {:<10} not plugged in  [{}]",
+        kept.name, "kept", kept.adapter
+    )
 }
 
 fn describe(iface: &IfaceInfo) -> String {
@@ -447,12 +493,21 @@ fn show(only: Option<&str>) -> Result<(), String> {
         Some(name) => vec![find(&ctl, name)?],
         None => text(ctl.interfaces())?,
     };
+    let kept = text(ctl.kept_names())?;
     for iface in list {
         print!("{:<8} {:<10} {}", iface.name, iface.kind, describe(&iface));
         if !iface.description.is_empty() {
             print!("  [{}]", iface.description);
         }
+        if let Some(kept) = kept.iter().find(|k| k.attached && k.name == iface.name) {
+            print!("{}", kept_note(kept));
+        }
         println!();
+    }
+    if only.is_none() {
+        for kept in kept.iter().filter(|k| !k.attached) {
+            println!("{}", away_line(kept));
+        }
     }
     Ok(())
 }
@@ -643,6 +698,13 @@ mod tests {
             })
         );
         assert!(parse("link set can0 name").is_err());
+        assert_eq!(
+            parse("link forget chassis"),
+            Ok(Command::Forget("chassis".into()))
+        );
+        assert_eq!(parse("forget can0"), Ok(Command::Forget("can0".into())));
+        assert!(parse("link forget").is_err());
+        assert!(parse("link forget can0 can1").is_err());
         // Settings run to the end of the line, as with ip.
         assert!(parse("link set can0 type can bitrate 500000 up").is_err());
 
@@ -820,5 +882,24 @@ mod tests {
             )),
             "up, 500000 bit/s, data 2000000 bit/s, listen-only"
         );
+    }
+
+    #[test]
+    fn kept_names_are_shown_with_what_they_are_kept_for() {
+        let kept = |by_port| KeptName {
+            name: "can0".into(),
+            adapter: "PCAN-USB at USB 00 port 1.2".into(),
+            by_port,
+            attached: false,
+        };
+        assert_eq!(kept_note(&kept(false)), "  (name kept)");
+        assert_eq!(kept_note(&kept(true)), "  (name kept for this USB port)");
+        assert_eq!(
+            away_line(&kept(true)),
+            "can0     kept       not plugged in  [PCAN-USB at USB 00 port 1.2]"
+        );
+        let warning = port_warning(&kept(true));
+        assert!(warning.contains("PCAN-USB at USB 00 port 1.2"), "{warning}");
+        assert!(warning.contains("no serial number"), "{warning}");
     }
 }

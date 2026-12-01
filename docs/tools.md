@@ -29,7 +29,7 @@ Run `darwincand install` again if the `darwincand` executable moves to a differe
 | `--vcan <name>` | Create a virtual interface. The option may be repeated. The default is `vcan0` |
 | `--no-vcan` | Do not create `vcan0` |
 | `--no-hardware` | Do not look for USB adapters |
-| `--names <file>` | The file in which the names of hardware interfaces are kept |
+| `--names <file>` | The file in which the names given to hardware interfaces with `canctl link set <interface> name <name>` are kept |
 | `--timing-log <ms>` | Log anything that holds a frame up for longer than this, to help find timing faults |
 | `--memory-limit <MiB>` | How much ISO-TP and J1939 message data, waiting to be sent or to be read, all programs together may make the daemon hold. The default is 1024. A program that sends more waits |
 
@@ -51,6 +51,8 @@ canctl link set can0 up type can bitrate 500000 dbitrate 2000000 fd on
 canctl link set can0 up type can bitrate 500000 listen-only on
 canctl link set can0 down
 canctl link set can0 name chassis        # rename; the adapter keeps the name
+canctl link set can0 name can0           # keep the number it has
+canctl link forget chassis               # stop keeping a name
 ```
 
 | Setting | Meaning |
@@ -65,7 +67,9 @@ Settings are remembered while an interface is down, so the two-step form (`link 
 
 `canctl` also has short forms of its own: `canctl up can0 bitrate 500000`, `canctl down can0`, `canctl add-vcan vcan1`.
 
-[hardware.md](hardware.md) describes which adapters are supported and how interface names are assigned and kept.
+A hardware interface is called the first `can<N>` that is free when its adapter is found, as on Linux, so its number depends on what else is plugged in. A name set with `name` is kept for the adapter: it has that name every time, and nothing else gets it meanwhile. `canctl link show` marks the interfaces whose name is kept and lists the names kept for adapters that are not plugged in. `canctl link forget <name>` stops keeping one; an interface that has the name goes on having it until its adapter is unplugged. `forget` is darwinCAN's own: on Linux the same is done by removing a udev rule.
+
+[hardware.md](hardware.md) describes which adapters are supported and how they are recognised.
 
 ## The tools
 

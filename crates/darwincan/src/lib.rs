@@ -33,7 +33,7 @@ use darwincan_core::wire::{self, LinkState, Message, MessageReader, SockOpt};
 
 pub use darwincan_core::bcm;
 pub use darwincan_core::j1939;
-pub use darwincan_core::wire::{ErrorCode, IfaceInfo, ANY_INTERFACE};
+pub use darwincan_core::wire::{ErrorCode, IfaceInfo, KeptName, ANY_INTERFACE};
 pub use darwincan_core::{
     default_socket_path, err, BcmMessage, BusConfig, Filter, Frame, FrameError, Id, IsoTpFailure,
     IsoTpParams, J1939Addr, J1939Filter, J1939Message, J1939Notice, J1939NoticeKind, CANFD_BRS,
@@ -1467,13 +1467,34 @@ impl Control {
 
     /// Give an interface another name. A hardware interface has to be
     /// down ([`ErrorCode::Busy`] otherwise), as on Linux; its adapter
-    /// then has the new name every time it is plugged in. Sockets open on
-    /// the interface stay open.
+    /// then has the new name every time it is plugged in, and nothing
+    /// else gets that name. Sockets open on the interface stay open.
+    ///
+    /// A hardware interface is otherwise called the first `can<N>` that
+    /// is free when its adapter is found. Giving it the name it has
+    /// keeps that name for it, and can be done while it is up.
     pub fn rename(&self, name: &str, new_name: &str) -> Result<()> {
         self.conn.request_ok(&Message::IfaceRename {
             name: name.to_string(),
             new_name: new_name.to_string(),
         })
+    }
+
+    /// Keep a name for its adapter no longer (see [`rename`](Self::rename)).
+    /// An interface that has the name goes on having it until its adapter
+    /// is unplugged or the daemon stops.
+    pub fn forget(&self, name: &str) -> Result<()> {
+        self.conn.request_ok(&Message::IfaceForget {
+            name: name.to_string(),
+        })
+    }
+
+    /// The names that are kept for adapters, attached or not.
+    pub fn kept_names(&self) -> Result<Vec<KeptName>> {
+        match self.conn.request(&Message::ListKeptNames)? {
+            Message::KeptNames(list) => Ok(list),
+            _ => Err(Error::Protocol("expected the kept names")),
+        }
     }
 
     /// Remove a virtual CAN interface. Sockets open on it are told it is

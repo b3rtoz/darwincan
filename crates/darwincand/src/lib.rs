@@ -24,6 +24,8 @@ mod j1939;
 pub mod large_alloc;
 pub mod launchd;
 mod names;
+
+use darwincan_core::wire::KeptName;
 mod priority;
 mod session;
 mod signal;
@@ -221,6 +223,11 @@ impl Shared {
             return Err(RenameError::InvalidName);
         }
         if name == new_name {
+            // Its own name again: that name is kept from now on, where
+            // it was only the first that was free.
+            if let Some(identity) = &bus.identity {
+                self.keep_name(&mut self.names.lock().unwrap(), identity, name);
+            }
             return Ok(());
         }
         if buses.contains_key(new_name) {
@@ -230,20 +237,55 @@ impl Shared {
             return Err(RenameError::Up);
         }
         let mut names = self.names.lock().unwrap();
-        if names.belongs_to_another(new_name, bus.identity.as_deref()) {
+        if names
+            .belongs_to_another(new_name, bus.identity.as_deref())
+            .is_some()
+        {
             return Err(RenameError::Reserved);
         }
         if let Some(identity) = &bus.identity {
-            if let Err(e) = names.rename(identity, new_name) {
-                backends::log(format!(
-                    "cannot keep the name {new_name} for next time ({e})"
-                ));
-            }
+            self.keep_name(&mut names, identity, new_name);
         }
         buses.remove(name);
         bus.set_name(new_name);
         buses.insert(new_name.to_string(), bus);
         Ok(())
+    }
+
+    fn keep_name(&self, names: &mut names::Names, identity: &str, name: &str) {
+        if let Err(e) = names.keep(identity, name) {
+            backends::log(format!("cannot keep the name {name} for next time ({e})"));
+        }
+    }
+
+    /// The adapter channel a name is kept for, in words, if it is kept.
+    pub(crate) fn kept_for(&self, name: &str) -> Option<String> {
+        let names = self.names.lock().unwrap();
+        names.belongs_to_another(name, None).map(str::to_string)
+    }
+
+    /// Keep a name no longer. Returns whether it was kept. An interface
+    /// that has the name goes on having it while its adapter stays.
+    pub(crate) fn forget_name(&self, name: &str) -> bool {
+        self.names.lock().unwrap().forget(name).is_some()
+    }
+
+    /// The names that are kept, and for what.
+    pub(crate) fn kept_names(&self) -> Vec<KeptName> {
+        let buses = self.buses.read().unwrap();
+        let names = self.names.lock().unwrap();
+        names
+            .kept()
+            .iter()
+            .map(|(name, identity)| KeptName {
+                name: name.clone(),
+                adapter: identity.clone(),
+                by_port: backends::is_by_port(identity),
+                attached: buses
+                    .values()
+                    .any(|b| b.identity.as_deref() == Some(identity)),
+            })
+            .collect()
     }
 
     /// Open a socket on every interface there is and will be: `attach`
@@ -284,7 +326,14 @@ impl Shared {
             return Err(AddInterfaceError::AlreadyExists);
         }
         // A name kept for an adapter that is away stays free for it.
-        if backend.is_none() && self.names.lock().unwrap().belongs_to_another(name, None) {
+        if backend.is_none()
+            && self
+                .names
+                .lock()
+                .unwrap()
+                .belongs_to_another(name, None)
+                .is_some()
+        {
             return Err(AddInterfaceError::Reserved);
         }
         Ok(self.insert(&mut buses, name, None, backend))
@@ -349,10 +398,10 @@ impl Daemon {
         })
     }
 
-    /// Keep the names of hardware interfaces in the file at `path`, so
-    /// that each adapter channel has the same name in every run. Call
-    /// before any adapter is attached. Without it names are kept for
-    /// this run only.
+    /// Keep the names given to hardware interfaces by hand in the file at
+    /// `path`, so that those adapter channels have them in every run.
+    /// Call before any adapter is attached. Without it such names are
+    /// kept for this run only.
     pub fn keep_names_in(&self, path: &Path) {
         *self.shared.names.lock().unwrap() = names::Names::load(path);
     }
@@ -363,12 +412,38 @@ impl Daemon {
     /// the same every time it is attached.
     pub fn add_can_interface(&self, identity: &str, backend: Box<dyn Backend>) -> InterfaceHandle {
         let mut buses = self.shared.buses.write().unwrap();
-        let name = self
+        let names::Given {
+            name,
+            passed_over,
+            in_use,
+        } = self
             .shared
             .names
             .lock()
             .unwrap()
             .name_for(identity, |name| buses.contains_key(name));
+        // Said here and not left to be found out: the number is not the
+        // one a reader of the log would expect.
+        if let Some(kept) = in_use {
+            backends::log(format!(
+                "{identity} is called {name} for now: the name kept for it, {kept}, \
+                 is in use by another interface"
+            ));
+        }
+        if let Some((kept, other)) = passed_over {
+            let away = buses
+                .values()
+                .all(|b| b.identity.as_deref() != Some(other.as_str()));
+            backends::log(format!(
+                "{identity} is called {name}, not {kept}: {kept} is kept for {other}{} \
+                 ('canctl link forget {kept}' frees it)",
+                if away {
+                    ", which is not plugged in"
+                } else {
+                    ""
+                }
+            ));
+        }
         let bus = self
             .shared
             .insert(&mut buses, &name, Some(identity.to_string()), Some(backend));

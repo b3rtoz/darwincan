@@ -160,7 +160,7 @@ pub(crate) fn identity(
 ) -> String {
     let adapter = if serial == 0 || serial == u32::MAX {
         let ports: Vec<String> = info.port_chain().iter().map(u8::to_string).collect();
-        format!("{model} at USB {} port {}", info.bus_id(), ports.join("."))
+        format!("{model}{BY_PORT}{} port {}", info.bus_id(), ports.join("."))
     } else {
         format!("{model} serial {serial:08X}")
     };
@@ -168,6 +168,15 @@ pub(crate) fn identity(
         Some(n) => format!("{adapter} channel {n}"),
         None => adapter,
     }
+}
+
+/// What an identity says in place of a serial number.
+const BY_PORT: &str = " at USB ";
+
+/// Whether an identity says where an adapter is plugged in and not which
+/// adapter it is: a name kept under it is the port's.
+pub(crate) fn is_by_port(identity: &str) -> bool {
+    identity.contains(BY_PORT)
 }
 
 /// Attach the right driver to a USB device, if we have one for it.

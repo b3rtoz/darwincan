@@ -69,7 +69,11 @@ candump -e can0                                                         # -e als
 canctl link set can0 down
 ```
 
-**Names.** Each adapter channel keeps the interface name it was first given, whatever else is plugged in and in whatever order. An adapter is recognised by its serial number; one without a serial number of its own (the classic PCAN-USB) is recognised by the USB port it is in, and it gets a different name if it is moved to another port. `canctl link set can0 name chassis` gives an interface a name of your choosing. `canctl list` shows which adapter and channel is behind each name. A multi-channel adapter's interfaces follow the order of the connectors on its housing.
+**Names.** As on Linux, an adapter is called the first `can<N>` that is free when it is found: adapters present when the daemon starts are taken in the order of their USB ports, and one plugged in later takes the lowest number that is free. A multi-channel adapter's interfaces follow the order of the connectors on its housing. The same adapter can therefore have another number when other adapters are present or when it is plugged in at another moment.
+
+To give an adapter channel a name that it has every time, set one: `canctl link set can0 name chassis`, or `canctl link set can0 name can0` to keep the number it has. The name then follows the adapter to any USB port, and no other interface gets it while the adapter is unplugged. `canctl list` shows which adapter and channel is behind each name, and the names kept for adapters that are not plugged in; `canctl link forget <name>` stops keeping a name. The daemon's log says so when an adapter was not given the lowest number because that name is kept for another.
+
+An adapter is recognised by its serial number. One without a serial number of its own (the classic PCAN-USB) is recognised by the USB port it is in: a name set for it belongs to that port, and in another port the adapter is numbered like any new one. `canctl` says so when such a name is set.
 
 **Sleep.** Adapters lose their bus settings when the Mac sleeps. Within about a second of waking, the daemon restores every interface that was up and sends its clients a "restarted" error frame. Frames that were with the adapter when the Mac went to sleep, and frames sent before the interface is restored, are lost. Use `caffeinate -i` to keep the Mac awake while a bus must not be interrupted.
 

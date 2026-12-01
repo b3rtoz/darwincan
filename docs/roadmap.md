@@ -28,6 +28,7 @@ The items below are listed roughly in the order they are likely to be done.
 
 | Item | Notes |
 |---|---|
+| A kept name for an adapter without a serial number | Such an adapter (the classic PCAN-USB) can be given a name only for the port it is in. PEAK adapters hold a device number that can be set, which could tell them apart in any port. Reading it and setting it are both still to do ([#2](https://github.com/b3rtoz/darwincan/issues/2)). |
 | J1939 checked against a device | Messages of every kind have been exchanged with Linux's `CAN_J1939` on one bus, and addresses have been claimed and contended for against can-utils' `j1939acd`. A real J1939 device and several messages at once are still to do. |
 | J1939 extended transport protocol checked against ISO 11783-3 | The transport protocol for up to 1785 bytes follows SAE J1939-21. The extended protocol has not been compared with its standard, and it does not ask again for a missing packet. |
 | Automatic bus-off recovery (`restart-ms`) | Today an interface that has gone bus-off has to be taken down and brought up again by hand. |
@@ -50,7 +51,9 @@ Some smaller pieces were left out of features that otherwise exist:
 - **A daemon that is killed outright leaves its adapters on the bus.** After `kill -9` or a crash, the adapters keep acknowledging frames until the next daemon starts and takes them off. A daemon that is stopped normally takes them off the bus itself.
 - **ISO-TP gaps are slightly longer than STmin on hardware.** The excess is the time an adapter takes to report that a frame was sent, which is between 0.02 and 1.4 ms depending on the adapter. This is the price of never sending earlier than STmin allows.
 - **Timestamps can read up to a millisecond late on a quiet bus** with some adapters. See [hardware.md](hardware.md#timing-on-real-adapters).
-- **An adapter without a serial number is named by its USB port.** This applies to the classic PCAN-USB, which gets a different interface name if it is moved to another port.
+- **A name set for an adapter without a serial number belongs to its USB port.** This applies to the classic PCAN-USB: moved to another port, it is numbered like any new adapter. See the planned item above.
+- **The new interface naming has not run on real adapters yet.** Names that follow Linux, kept names and `canctl link forget` are covered by tests with stand-in adapters only.
+- **Kept names cannot be listed or forgotten from C or Python.** Both can set one (`dcan_interface_rename`); listing and forgetting are in `canctl` and the Rust library.
 - **A receive timeout applies to each read, not to the whole call.** A receive with a timeout can therefore return slightly later than asked, and noticeably later if another thread on the same socket is waiting for an acknowledgement from a stalled adapter.
 - **There is no stable API or protocol.** Rebuild and reinstall the daemon, the libraries and your programs together.
 
