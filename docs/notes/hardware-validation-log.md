@@ -670,7 +670,16 @@ The classic PCAN-USB and the PCAN-USB X6, plugged in and out by hand. No interfa
 
 One thing to know from the restarts: X6 channels 3 to 5 were `can3`–`can5`, then `can2`–`can4` once the classic no longer took `can2`, then `can5`–`can7` with the Kvaser found first. That is the behavior meant, as on Linux: a number that is not kept depends on what else has a name.
 
-Not done: a dock, sleep and wake with kept names, and a name kept for a channel that is up.
+Not done: a dock, and sleep and wake with kept names.
+
+Later the same day, with the build after the review of the change (the names file is now written with nothing locked), a name was kept for a channel that is up. The X6 and the Kvaser were attached; the Kvaser was not brought up. One X6 channel was up at 500 kbit/s, listen-only, and nothing was transmitted.
+
+| Check | Result |
+|---|---|
+| `canctl link set can4 name can4` while `can4` is up | Accepted; `canctl link show can4` marks it "(name kept)" and still up; the file holds the line |
+| `canctl link set can4 name front` while `can4` is up | Refused: "can4 is up; take it down before changing its name" |
+| The same after `set can4 down`, then `set front up` and `set front name front` | All accepted; the file holds `front` in place of `can4`, one line |
+| `canctl link forget front`, then `canctl link forget can4` | The first accepted and the file is left with no names; the second refused: "can4 is not a name that is kept for an adapter". The interface is called `front` until it is attached again |
 
 ## Bugs found on hardware and fixed
 
