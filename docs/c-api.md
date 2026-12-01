@@ -1,6 +1,6 @@
 # Using darwinCAN from C
 
-This guide explains how to build a C or C++ program on darwinCAN, and how to bring a Linux SocketCAN program over to it. The reference for each function is the header itself, [`darwincan.h`](../crates/darwincan/include/darwincan.h); this guide covers what the header cannot: installing, porting, and the places where behaviour differs from Linux. The broadcast manager and J1939 each have a header of their own, [`darwincan_bcm.h`](../crates/darwincan/include/darwincan_bcm.h) and [`darwincan_j1939.h`](../crates/darwincan/include/darwincan_j1939.h).
+This guide explains how to build a C or C++ program on darwinCAN, and how to bring a Linux SocketCAN program over to it. The reference for each function is the header itself, [`darwincan.h`](../crates/darwincan/include/darwincan.h); this guide covers what the header cannot: installing, porting, and the places where behavior differs from Linux. The broadcast manager and J1939 each have a header of their own, [`darwincan_bcm.h`](../crates/darwincan/include/darwincan_bcm.h) and [`darwincan_j1939.h`](../crates/darwincan/include/darwincan_j1939.h).
 
 The things that are the same in every language (how a program reaches the bus, what a timestamp and a send mean, what happens when an adapter is unplugged) are described in [application-guide.md](application-guide.md). For Python, see [python.md](python.md).
 
@@ -44,7 +44,7 @@ To build without installing, point the compiler at the build directory. Naming t
 cc -I crates/darwincan/include prog.c target/release/libdarwincan.a -o prog
 ```
 
-The library has no dependencies beyond the system's. It is licensed under MIT or Apache-2.0, so a program that links it may carry any licence; the daemon is GPL-2.0-only, and programs only talk to it over a socket.
+The library has no dependencies beyond the system's. It is licensed under MIT or Apache-2.0, so a program that links it may carry any license; the daemon is GPL-2.0-only, and programs only talk to it over a socket.
 
 ### The daemon
 
@@ -258,7 +258,7 @@ for (;;) {
 }
 ```
 
-The descriptor is readable exactly when a receive with a timeout of 0 would return something, whether that is still on its way from the daemon or already inside the library. After waiting, receive with a timeout of 0, not with one that blocks: now and then the descriptor is readable for something that is not a frame for you (an acknowledgement, or news about the interface), and the receive then returns 0.
+The descriptor is readable exactly when a receive with a timeout of 0 would return something, whether that is still on its way from the daemon or already inside the library. After waiting, receive with a timeout of 0, not with one that blocks: now and then the descriptor is readable for something that is not a frame for you (an acknowledgment, or news about the interface), and the receive then returns 0.
 
 The descriptor is for waiting and nothing else. Never `read`, `write` or `close` it; it lasts until the handle is closed.
 
@@ -438,7 +438,7 @@ dcan_interface_up(control, "can0", &config);
 dcan_control_close(control);
 ```
 
-Initialise a `struct dcan_bus_config` with designated initialisers, as above, so that the fields not named are zero: a zero `data_bitrate` means classic CAN only, and a zero sample point means the usual one for the bitrate. The settings belong to the daemon and outlive the program; a second program that brings an interface up with other settings changes them for everyone using it.
+Initialize a `struct dcan_bus_config` with designated initializers, as above, so that the fields not named are zero: a zero `data_bitrate` means classic CAN only, and a zero sample point means the usual one for the bitrate. The settings belong to the daemon and outlive the program; a second program that brings an interface up with other settings changes them for everyone using it.
 
 ## Versions
 

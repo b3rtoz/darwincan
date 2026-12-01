@@ -112,7 +112,7 @@ struct can_filter {
 #define CAN_ERR_CRTL       0x00000004U /* controller state, in data[1] */
 #define CAN_ERR_PROT       0x00000008U /* protocol violation, in data[2] */
 #define CAN_ERR_TRX        0x00000010U
-#define CAN_ERR_ACK        0x00000020U /* no acknowledgement */
+#define CAN_ERR_ACK        0x00000020U /* no acknowledgment */
 #define CAN_ERR_BUSOFF     0x00000040U
 #define CAN_ERR_BUSERROR   0x00000080U
 #define CAN_ERR_RESTARTED  0x00000100U

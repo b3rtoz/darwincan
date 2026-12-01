@@ -653,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn block_size_and_st_min_are_honoured() {
+    fn block_size_and_st_min_are_honored() {
         let (mut a, mut b) = pair(|p| {
             p.block_size = 4;
             p.st_min = 5;
@@ -848,7 +848,7 @@ mod tests {
         let t = run(&mut a, &mut deaf, 10 * MS, None);
         assert_eq!(t.a_events, vec![Event::TxFailed(IsoTpFailure::Timeout)]);
         assert_eq!(t.end, 1010 * MS);
-        // The channel is usable again afterwards.
+        // The channel is usable again afterward.
         assert!(a.send(payload(5), t.end).is_ok());
     }
 

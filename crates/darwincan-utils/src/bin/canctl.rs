@@ -44,7 +44,7 @@ Settings:
   fd [on|off]                'on' needs dbitrate; 'off' drops it
 The word 'dev' before an interface name is optional. 'restart-ms 0' and
 'off' for loopback, one-shot, triple-sampling, fd-non-iso and presume-ack
-are accepted because they are the only behaviour available.
+are accepted because they are the only behavior available.
 
 Short forms:
   up <interface> [<settings>]    = set <interface> up type can <settings>

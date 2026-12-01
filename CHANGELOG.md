@@ -66,7 +66,7 @@ The first public release. It has been developed and tested on macOS 26 on Apple 
 ### Licensing
 
 - The daemon (`crates/darwincand`) is licensed under GPL-2.0-only, because its hardware backends are derived from the Linux kernel's CAN drivers.
-- The libraries, the protocol crates, the tools and the Python package are licensed under MIT or Apache-2.0, at your option. A program talks to the daemon over a socket and does not link it, so a program built on darwinCAN may carry any licence.
+- The libraries, the protocol crates, the tools and the Python package are licensed under MIT or Apache-2.0, at your option. A program talks to the daemon over a socket and does not link it, so a program built on darwinCAN may carry any license.
 
 ### Installing
 

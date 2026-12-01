@@ -92,7 +92,7 @@ pub fn set_silent(on: bool) -> [u8; CMD_LEN] {
     command(CMD_SET_BUS, BUS_SILENT_MODE, &[u8::from(on)])
 }
 
-/// Put the CAN controller into its reset (initialisation) mode.
+/// Put the CAN controller into its reset (initialization) mode.
 pub fn set_controller_init() -> [u8; CMD_LEN] {
     command(CMD_REGISTER, SET, &[0, SJA1000_MODE_INIT])
 }

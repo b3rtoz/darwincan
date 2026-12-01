@@ -5,7 +5,7 @@
 //! passes the time in and takes frames to send and reports to deliver out,
 //! so the timing can be tested to the nanosecond.
 //!
-//! The behaviour follows the Linux `CAN_BCM` protocol as its documentation
+//! The behavior follows the Linux `CAN_BCM` protocol as its documentation
 //! and `<linux/can/bcm.h>` describe it, operation by operation and flag by
 //! flag, so that a program written for it sees the same thing here.
 //!

@@ -145,7 +145,7 @@ fn connect_with_grace(path: &Path) -> io::Result<UnixStream> {
 struct Inbox {
     /// Frames, PDUs and errors waiting for a `recv` call.
     events: VecDeque<Message>,
-    /// Acknowledgements received so far, refusals among them.
+    /// Acknowledgments received so far, refusals among them.
     acks: u64,
     /// The acknowledged requests that were refused, by their number.
     refused: Vec<(u64, ErrorCode, String)>,
@@ -164,7 +164,7 @@ struct Inbox {
 impl Inbox {
     /// The most events kept for a program that is not receiving them. A
     /// program that only sends still has the daemon's messages taken in,
-    /// to see acknowledgements and the interface's state, and what is on
+    /// to see acknowledgments and the interface's state, and what is on
     /// the bus comes with them; without a limit that would be kept for
     /// ever. Beyond it the oldest go, as they would in the daemon.
     const HELD_MAX: usize = 16 * 1024;
@@ -202,13 +202,13 @@ impl Inbox {
 
 enum Want {
     Event,
-    /// The acknowledgement with this sequence number.
+    /// The acknowledgment with this sequence number.
     Ack(u64),
 }
 
 /// A connection to the daemon, split so reads and writes do not contend.
 ///
-/// Any number of threads may wait for events or acknowledgements. One of
+/// Any number of threads may wait for events or acknowledgments. One of
 /// them at a time reads the socket and files what arrives in the inbox;
 /// the others wait on the condition variable.
 struct Conn {
@@ -259,7 +259,7 @@ impl Conn {
     }
 
     /// Send a request the daemon acknowledges and wait for the
-    /// acknowledgement, so the request has taken effect on return. Events
+    /// acknowledgment, so the request has taken effect on return. Events
     /// arriving meanwhile are kept for `recv`.
     fn send_acked(&self, msg: &Message) -> Result<()> {
         let mut buf = Vec::with_capacity(96);
@@ -301,7 +301,7 @@ impl Conn {
     }
 
     /// Take in what the daemon has sent, without waiting and without
-    /// handing anything out: link state and acknowledgements take effect,
+    /// handing anything out: link state and acknowledgments take effect,
     /// events are kept for `recv`.
     fn pump(&self) -> Result<()> {
         let taken = self.take_arrived(false);
@@ -419,11 +419,11 @@ impl Conn {
             inbox.reading = true;
             drop(inbox);
             // Only a wait for an event may be cut short: a request whose
-            // acknowledgement is awaited has been sent and takes effect.
+            // acknowledgment is awaited has been sent and takes effect.
             let interruptible =
                 matches!(want, Want::Event) && self.interruptible.load(Ordering::Relaxed);
             let result = match self.read_some(interruptible) {
-                // The read timeout is for receiving. An acknowledgement
+                // The read timeout is for receiving. An acknowledgment
                 // comes however long the daemon takes (a frame ahead of
                 // the request may be waiting for room in an adapter), or
                 // the connection fails.
@@ -507,7 +507,7 @@ impl Conn {
     fn request_ok(&self, msg: &Message) -> Result<()> {
         match self.request(msg)? {
             Message::Ok => Ok(()),
-            _ => Err(Error::Protocol("expected acknowledgement")),
+            _ => Err(Error::Protocol("expected acknowledgment")),
         }
     }
 
@@ -926,7 +926,7 @@ impl RawSocket {
     /// everything.
     ///
     /// Like the other option setters, this returns once the daemon has
-    /// applied the change: frames the daemon handles afterwards are
+    /// applied the change: frames the daemon handles afterward are
     /// filtered the new way. Frames it had already queued for this socket
     /// may still arrive.
     pub fn set_filters(&self, filters: &[Filter]) -> Result<()> {

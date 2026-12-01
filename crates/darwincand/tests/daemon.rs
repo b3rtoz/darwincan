@@ -681,7 +681,7 @@ fn options_take_effect_before_the_setter_returns() {
     let b = Arc::new(raw(&path));
 
     // One thread sits in recv the whole time; it must not swallow the
-    // acknowledgements another thread is waiting for.
+    // acknowledgments another thread is waiting for.
     let receiver = {
         let b = b.clone();
         thread::spawn(move || {
@@ -1658,7 +1658,7 @@ impl Backend for Slow {
 }
 
 #[test]
-fn a_read_timeout_does_not_cut_an_acknowledgement_short() {
+fn a_read_timeout_does_not_cut_an_acknowledgment_short() {
     let (daemon, path) = start();
     let took = Duration::from_millis(150);
     let handle = daemon.add_can_interface("a slow adapter", Box::new(Slow(took)));

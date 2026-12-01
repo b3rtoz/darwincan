@@ -58,7 +58,7 @@ The tests are in these places:
 
 ## Rules that are easy to break
 
-**Licence boundary.** Hardware backends are derived from GPL-2.0-only Linux kernel drivers, so they live only in `darwincand`. Never move or copy backend code into the permissively licensed crates, and never make those crates depend on `darwincand` (a dev-dependency in the other direction is fine). A file derived from kernel sources carries `SPDX-License-Identifier: GPL-2.0-only` and names the original file and its copyright holders. Code for the permissive crates must not be taken from GPL sources: the J1939 stack is written from the standards, never from Linux's `net/can/j1939`; the tools are written from can-utils' behaviour, never from its source; and the Python bus follows the behaviour of python-can's `socketcan` interface without copying it.
+**License boundary.** Hardware backends are derived from GPL-2.0-only Linux kernel drivers, so they live only in `darwincand`. Never move or copy backend code into the permissively licensed crates, and never make those crates depend on `darwincand` (a dev-dependency in the other direction is fine). A file derived from kernel sources carries `SPDX-License-Identifier: GPL-2.0-only` and names the original file and its copyright holders. Code for the permissive crates must not be taken from GPL sources: the J1939 stack is written from the standards, never from Linux's `net/can/j1939`; the tools are written from can-utils' behavior, never from its source; and the Python bus follows the behavior of python-can's `socketcan` interface without copying it.
 
 **Dependencies.** The permissive crates have no third-party dependencies. Keep it that way unless there is a strong reason. The daemon uses `nusb` for USB.
 
@@ -89,7 +89,7 @@ The tests are in these places:
 
 `backends/peak_fd` is the model to follow. `backends/kvaser_hydra` is the one to follow for an adapter that answers requests on the same endpoint its frames arrive on.
 
-The following points were learnt the hard way:
+The following points were learned the hard way:
 
 - macOS leaves a device whose USB *device* class is vendor-specific without a configuration. Select one before claiming the interface.
 - Take the adapter off the bus when attaching it, because a daemon that was killed leaves it running.
@@ -131,7 +131,7 @@ Each of the following pitfalls has cost time:
 - **A wrong bitrate or a missing node does not cause bus-off** on a two-node bus; the sender goes no further than error-passive. Bus-off needs a real fault: CAN-H bridged to CAN-L for a second or two while both ends send.
 - **A sender that never wins arbitration looks like a dead bus.** One end flooding a lower identifier without pause starves the other, whose sends are then refused as "transmit buffer is full". Space the frames when testing both directions at once.
 - **Settings persist across down and up**, as on Linux. After `listen-only on`, you must give `listen-only off` before the interface transmits again.
-- **An error state is reported once, when it changes.** A `candump -e` that is started afterwards shows nothing.
+- **An error state is reported once, when it changes.** A `candump -e` that is started afterward shows nothing.
 - **A listen-only receiver sees the sender's retries** as an endless stream of frames, so give `candump` a frame count (`-n`).
 - **`candump` on several interfaces ends when one of them is removed.**
 - **macOS has no `timeout` command.** Use `perl -e 'alarm 40; exec @ARGV' <command>` to bound a tool that waits.

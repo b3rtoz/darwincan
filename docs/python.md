@@ -2,7 +2,7 @@
 
 darwinCAN provides a [python-can](https://python-can.readthedocs.io) interface. A program written for python-can runs on darwinCAN by naming the interface `darwincan` where on Linux it would name `socketcan`. The package also provides ISO-TP channels whose timing is kept by the daemon.
 
-The package is in [`python/`](../python). It is pure Python on top of the C library ([c-api.md](c-api.md)), which it loads at run time. The behaviour that is the same in every language (timestamps, what a send means, what happens when an adapter is unplugged) is described in [application-guide.md](application-guide.md).
+The package is in [`python/`](../python). It is pure Python on top of the C library ([c-api.md](c-api.md)), which it loads at run time. The behavior that is the same in every language (timestamps, what a send means, what happens when an adapter is unplugged) is described in [application-guide.md](application-guide.md).
 
 ## Install
 
@@ -190,7 +190,7 @@ with J1939Socket("can0", addr=0x80, notices=True) as node:
         print("not delivered, abort reason", notice.reason)
 ```
 
-A socket bound to a NAME can send once the NAME has claimed an address. Run `j1939acd` for the NAME ([tools.md](tools.md#the-j1939-tools)), or claim it yourself as on Linux: send the NAME, low byte first, as parameter group `J1939Socket.PGN_ADDRESS_CLAIMED` to everyone. [c-api.md](c-api.md#j1939) describes the rest of the behaviour, which is the same from Python.
+A socket bound to a NAME can send once the NAME has claimed an address. Run `j1939acd` for the NAME ([tools.md](tools.md#the-j1939-tools)), or claim it yourself as on Linux: send the NAME, low byte first, as parameter group `J1939Socket.PGN_ADDRESS_CLAIMED` to everyone. [c-api.md](c-api.md#j1939) describes the rest of the behavior, which is the same from Python.
 
 `fileno()` returns a descriptor to wait on, as it does for a bus, and one thread may receive while others send.
 

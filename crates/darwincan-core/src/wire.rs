@@ -242,7 +242,7 @@ pub enum Message {
         ifname: String,
     },
     /// A broadcast manager request. Answered with `Ok` or `Refused`, in
-    /// order with the other acknowledgements.
+    /// order with the other acknowledgments.
     Bcm(BcmMessage),
     /// Send a frame on the interface with this index, on a raw socket open
     /// on every interface. Not acknowledged, like `Send`.

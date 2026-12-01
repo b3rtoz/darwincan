@@ -384,7 +384,7 @@ fn a_packet_lost_on_the_way_is_asked_for_again() {
         |count, first| grants.push((count, first)),
     );
     assert_eq!(grants, [(15, 1), (12, 4)]);
-    // End of message acknowledgement: 100 bytes in 15 packets.
+    // End of message acknowledgment: 100 bytes in 15 packets.
     assert_eq!(end.data(), &[19, 100, 0, 15, 0xFF, 0, 0xEF, 0]);
     let m = ecu.recv().unwrap();
     assert_eq!(m.data, data);

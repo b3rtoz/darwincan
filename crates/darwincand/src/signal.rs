@@ -29,7 +29,7 @@ mod sys {
 }
 
 /// Hold the stop signals back in the calling thread and in every thread it
-/// starts afterwards, leaving them for [`wait`]. Call before starting any
+/// starts afterward, leaving them for [`wait`]. Call before starting any
 /// thread.
 #[cfg(target_os = "macos")]
 pub(crate) fn block() -> io::Result<()> {

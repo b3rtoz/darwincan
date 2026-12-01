@@ -54,7 +54,7 @@ const MS: u64 = 1_000_000;
 pub const T1_NS: u64 = 750 * MS;
 /// How long a receiver waits for data after its clear-to-send.
 pub const T2_NS: u64 = 1250 * MS;
-/// How long a sender waits for a clear-to-send or the acknowledgement.
+/// How long a sender waits for a clear-to-send or the acknowledgment.
 pub const T3_NS: u64 = 1250 * MS;
 /// How long a sender waits after a clear-to-send that told it to hold.
 pub const T4_NS: u64 = 1050 * MS;
@@ -177,7 +177,7 @@ enum Role {
 enum TxState {
     /// Behind another message to the same destination.
     Queued,
-    /// For a clear-to-send or the acknowledgement, until `deadline`.
+    /// For a clear-to-send or the acknowledgment, until `deadline`.
     Waiting,
     /// Data packets `next..=last` are to go; a broadcast's next one not
     /// before `deadline`.

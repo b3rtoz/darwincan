@@ -89,7 +89,7 @@ fn main() -> ExitCode {
         extended: addresses.is_some(),
         ascii: opts.has('a'),
         uds: opts.has('u'),
-        colour: opts.has('c'),
+        color: opts.has('c'),
     };
 
     let run = (|| -> darwincan::Result<()> {

@@ -402,7 +402,7 @@ mod tests {
         // Later frames stay on the original time base however late we ask.
         assert_eq!(s.due(at(10), start + ms(3)), start + ms(10));
         assert_eq!(s.due(at(250), start + ms(11)), start + ms(250));
-        // A log that jumps backwards starts a new time base.
+        // A log that jumps backward starts a new time base.
         assert_eq!(s.due(at(100), start + ms(251)), start + ms(251));
         assert_eq!(s.due(at(105), start + ms(252)), start + ms(256));
 

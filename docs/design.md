@@ -2,7 +2,7 @@
 
 This page describes how darwinCAN is built and why. Read it before changing the daemon, and when you need to know exactly what a timestamp or a "sent" report means.
 
-The decisions summarised here were made one at a time. The dated record, which includes what was tried and dropped, is in [notes/decisions.md](notes/decisions.md).
+The decisions summarized here were made one at a time. The dated record, which includes what was tried and dropped, is in [notes/decisions.md](notes/decisions.md).
 
 ## The problem
 
@@ -19,7 +19,7 @@ darwinCAN is not the Linux interface. There is no `AF_CAN` socket family, the in
 
 ## Parts
 
-| Crate | Licence | Role |
+| Crate | License | Role |
 |---|---|---|
 | `darwincan-core` | MIT OR Apache-2.0 | Frames, filters, bus settings, and the wire protocol between daemon and clients |
 | `darwincan-isotp` | MIT OR Apache-2.0 | ISO 15765-2 as a state machine, with no I/O and no clock |
@@ -29,9 +29,9 @@ darwinCAN is not the Linux interface. There is no `AF_CAN` socket family, the in
 | `darwincand` | GPL-2.0-only | The daemon: interfaces, fan-out, sessions, protocol timing, hardware backends |
 | `python/` | MIT OR Apache-2.0 | The Python package, which is built on the C library |
 
-### Why two licences
+### Why two licenses
 
-The hardware backends are derived from the Linux kernel's CAN drivers, which are GPL-2.0, so the daemon is GPL-2.0-only. Everything a program links against is permissively licensed, and a program talks to the daemon over a socket and does not link to it. An application built on darwinCAN is therefore free to use any licence.
+The hardware backends are derived from the Linux kernel's CAN drivers, which are GPL-2.0, so the daemon is GPL-2.0-only. Everything a program links against is permissively licensed, and a program talks to the daemon over a socket and does not link to it. An application built on darwinCAN is therefore free to use any license.
 
 This boundary is kept strictly: backend code lives only in `darwincand`, and the permissive crates never depend on it. The J1939 stack is written from the SAE standards and not from the kernel's implementation, so that it can live in a permissive crate.
 
@@ -131,13 +131,13 @@ Around the backends, the daemon provides the following:
 - **A clean start.** An adapter is taken off the bus when it is attached, in case a daemon that was killed left it running.
 - **Bus-off.** An interface that has gone bus-off refuses frames until it is taken down and brought up again; the controller is not restarted behind the user's back.
 
-An option that cannot be honoured is refused with a message. When listen-only is asked for on an adapter that has no listen-only mode, the adapter is not started in some other mode instead, because the difference is whether it puts anything on the bus.
+An option that cannot be honored is refused with a message. When listen-only is asked for on an adapter that has no listen-only mode, the adapter is not started in some other mode instead, because the difference is whether it puts anything on the bus.
 
 ## Compatibility with Linux
 
 - `can_id` flag bits, CAN FD flags, filter matching and error frame classes follow `<linux/can.h>` and `<linux/can/error.h>` exactly.
 - The C API uses the Linux structs and constants with their names and layouts, and its own `dcan_*` functions in place of the socket calls. There is deliberately no shim that would let Linux source compile unchanged: the calls differ enough that pretending otherwise would hide real differences.
 - The broadcast manager follows `CAN_BCM` operation by operation and flag by flag; J1939 follows `CAN_J1939`'s socket model, with notices in place of Linux's socket error queue.
-- The tools take the command lines of can-utils and `ip link` and print the same output. They are written from the tools' documented behaviour, not copied from their source.
+- The tools take the command lines of can-utils and `ip link` and print the same output. They are written from the tools' documented behavior, not copied from their source.
 
-The C guide lists the places where behaviour differs from Linux: see [c-api.md](c-api.md#where-it-behaves-differently).
+The C guide lists the places where behavior differs from Linux: see [c-api.md](c-api.md#where-it-behaves-differently).

@@ -29,7 +29,7 @@ No driver, kernel extension or root access is needed. macOS lets only one progra
 | Unsent frames the daemon lets it hold | 32 | 32 | 32 |
 | Channels | 6 | 1 | 4 |
 
-A setting an adapter cannot honour is refused with a message, and the interface stays down. In particular, an adapter without a listen-only mode is never started in a mode where it would acknowledge frames instead.
+A setting an adapter cannot honor is refused with a message, and the interface stays down. In particular, an adapter without a listen-only mode is never started in a mode where it would acknowledge frames instead.
 
 ## What "tested" covers
 
@@ -38,7 +38,7 @@ Each tested adapter has been through the following checks, on a real bus with a 
 | Area | Checks |
 |---|---|
 | Frames | Standard, extended, remote and empty frames in both directions, compared at both ends |
-| Load | Back-to-back floods and soaks with every frame counted (30 minutes at half bus load on the PEAK adapters, over a minute at 80 % on the Kvaser): no frame was lost and none arrived out of order |
+| Load | Back-to-back floods and soaks with every frame counted (30 minutes at half bus load on the PEAK adapters, over a minute at 80% on the Kvaser): no frame was lost and none arrived out of order |
 | Timing | Hardware timestamps compared between adapters; cyclic sending; ISO-TP with STmin measured on the wire |
 | Transmit confirmation | A frame is shown as sent only once it has been acknowledged on the bus; frames that are waiting when an interface goes down do not go out later |
 | Nobody acknowledging | Error-warning and error-passive are reported; sends are refused once the adapter's buffer is full; traffic resumes when a partner appears |
@@ -73,7 +73,9 @@ canctl link set can0 down
 
 To give an adapter channel a name that it has every time, set one: `canctl link set can0 name chassis`, or `canctl link set can0 name can0` to keep the number it has. The name then follows the adapter to any USB port, and no other interface gets it while the adapter is unplugged. `canctl list` shows which adapter and channel is behind each name, and the names kept for adapters that are not plugged in; `canctl link forget <name>` stops keeping a name. The daemon's log says so when an adapter was not given the lowest number because that name is kept for another.
 
-An adapter is recognised by its serial number. One without a serial number of its own (the classic PCAN-USB) is recognised by the USB port it is in: a name set for it belongs to that port, and in another port the adapter is numbered like any new one. `canctl` says so when such a name is set.
+An adapter is recognized by its serial number. One without a serial number of its own (the classic PCAN-USB) is recognized by the USB port it is in: a name set for it belongs to that port, and in another port the adapter is numbered like any new one. `canctl` says so when such a name is set.
+
+Numbering and kept names have been run with all three tested adapters: the PCAN-USB X6 and the classic PCAN-USB moved between ports and plugged in in either order, and the Kvaser with a name kept across a daemon restart.
 
 **Sleep.** Adapters lose their bus settings when the Mac sleeps. Within about a second of waking, the daemon restores every interface that was up and sends its clients a "restarted" error frame. Frames that were with the adapter when the Mac went to sleep, and frames sent before the interface is restored, are lost. Use `caffeinate -i` to keep the Mac awake while a bus must not be interrupted.
 
