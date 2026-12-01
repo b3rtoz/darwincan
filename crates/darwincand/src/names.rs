@@ -57,6 +57,10 @@ pub(crate) struct Given {
     pub(crate) in_use: Option<String>,
 }
 
+/// What the name of the file ends in when it is copied before being
+/// written anew for this version.
+const BEFORE_UPGRADE: &str = "before-upgrade";
+
 /// The most names that are kept. Far more than there are adapters, and
 /// few enough that the list is quick to search and to send.
 const MAX_KEPT: usize = 1024;
@@ -146,9 +150,16 @@ impl Names {
             names.entries.push((name.to_string(), identity.to_string()));
         }
         if from_0_1 {
+            // The file as it was stays beside the new one: its can<N>
+            // lines are in no other place once it is written anew.
+            let before = path.with_extension(BEFORE_UPGRADE);
+            let copied = match fs::write(&before, &text) {
+                Ok(()) => format!("the file as it was is in {}", before.display()),
+                Err(e) => format!("no copy of the file as it was could be made ({e})"),
+            };
             crate::backends::log(format!(
                 "{} was written by an earlier version, which kept a name for every adapter: \
-                 {left_out} can<N> name(s) are no longer kept, {} chosen name(s) are",
+                 {left_out} can<N> name(s) are no longer kept, {} chosen name(s) are; {copied}",
                 path.display(),
                 names.entries.len()
             ));
@@ -404,6 +415,13 @@ mod tests {
                 ("canal".to_string(), "adapter D".to_string())
             ]
         );
+        // What it held is beside it, to the letter.
+        let before = fs::read_to_string(path.with_extension(BEFORE_UPGRADE)).unwrap();
+        assert!(
+            before.ends_with("can12 = adapter C\ncanal = adapter D\n"),
+            "{before}"
+        );
+        assert!(before.contains("can0 = adapter A"), "{before}");
         // The file is written anew, and what is in it now is all chosen.
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.starts_with(MARKER), "{text}");

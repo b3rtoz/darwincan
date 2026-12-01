@@ -11,7 +11,7 @@ darwinCAN has no stable interface before version 1.0: any release may change the
 - **Interface names follow Linux.** An adapter is now called the lowest `can<N>` that is free, in the order adapters are found, and the daemon no longer saves that name. In 0.1.0 every adapter that had ever been plugged in kept its name for good, so new adapters got ever higher numbers and a name could only be freed by editing a file ([#1](https://github.com/b3rtoz/darwincan/issues/1)).
 - **A name you set is kept.** `canctl link set <interface> name <name>` saves the name for that adapter: it has it every time it is plugged in, in any USB port, and nothing else gets it meanwhile. `canctl link set can0 name can0` keeps a number in the same way. If you use several adapters and rely on their names, set them once after upgrading.
 - For an adapter without a serial number (the classic PCAN-USB) a name is saved for the USB port it is in, and `canctl` says so.
-- When the daemon first reads the names saved by 0.1.0, it drops the `can<N>` names and keeps the others. A `can<N>` name that you set on purpose has to be set once more.
+- When the daemon first reads the names saved by 0.1.0, it drops the `can<N>` names and keeps the others. A `can<N>` name that you set on purpose has to be set once more. The file as it was is kept beside the new one, as `interfaces.before-upgrade`.
 - The protocol between the daemon and its clients is at version 8.
 
 ### Added
