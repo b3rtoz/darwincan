@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use darwincan::{BusConfig, Control, Frame, Id, IfaceInfo, KeptName, RawSocket};
+use darwincan::{BusConfig, Control, Frame, Id, IfaceInfo, RawSocket};
+use darwincan_utils::link::{listing, port_warning_for};
 use darwincan_utils::{fail, usage};
 
 const TOOL: &str = "canctl";
@@ -433,81 +434,18 @@ fn set(
     // A name given to an adapter that cannot be told from another of its
     // kind stays with the port, which its user has to know.
     if named {
-        if let Some(kept) = text(ctl.kept_names())?
-            .iter()
-            .find(|k| k.name == name && k.by_port && k.attached)
-        {
-            eprintln!("{TOOL}: {}", port_warning(kept));
+        if let Some(warning) = text(port_warning_for(&ctl, &name))? {
+            eprintln!("{TOOL}: {warning}");
         }
     }
     Ok(())
 }
 
-fn port_warning(kept: &KeptName) -> String {
-    format!(
-        "{} is kept for {}: the adapter has no serial number, so the name \
-         belongs to that USB port. In another port the adapter gets another name.",
-        kept.name, kept.adapter
-    )
-}
-
-/// What `show` says after an interface whose name is kept.
-fn kept_note(kept: &KeptName) -> &'static str {
-    if kept.by_port {
-        "  (name kept for this USB port)"
-    } else {
-        "  (name kept)"
-    }
-}
-
-/// The line `show` prints for a name kept for an adapter that is away.
-fn away_line(kept: &KeptName) -> String {
-    format!(
-        "{:<8} {:<10} not plugged in  [{}]",
-        kept.name, "kept", kept.adapter
-    )
-}
-
-fn describe(iface: &IfaceInfo) -> String {
-    let settings = iface.config.map(|c| {
-        let mut s = format!("{} bit/s", c.bitrate);
-        if let Some(d) = c.data_bitrate {
-            s.push_str(&format!(", data {d} bit/s"));
-        }
-        if c.listen_only {
-            s.push_str(", listen-only");
-        }
-        s
-    });
-    match (iface.up, settings) {
-        (true, Some(s)) => format!("up, {s}"),
-        (true, None) => "up".to_string(),
-        (false, Some(s)) => format!("down ({s})"),
-        (false, None) => "down".to_string(),
-    }
-}
-
 fn show(only: Option<&str>) -> Result<(), String> {
     let ctl = text(Control::connect())?;
-    let list = match only {
-        Some(name) => vec![find(&ctl, name)?],
-        None => text(ctl.interfaces())?,
-    };
-    let kept = text(ctl.kept_names())?;
-    for iface in list {
-        print!("{:<8} {:<10} {}", iface.name, iface.kind, describe(&iface));
-        if !iface.description.is_empty() {
-            print!("  [{}]", iface.description);
-        }
-        if let Some(kept) = kept.iter().find(|k| k.attached && k.name == iface.name) {
-            print!("{}", kept_note(kept));
-        }
-        println!();
-    }
-    if only.is_none() {
-        for kept in kept.iter().filter(|k| !k.attached) {
-            println!("{}", away_line(kept));
-        }
+    match text(listing(&ctl, only))? {
+        Some(lines) => lines.iter().for_each(|line| println!("{line}")),
+        None => return Err(format!("no such interface: {}", only.unwrap_or_default())),
     }
     Ok(())
 }
@@ -567,6 +505,8 @@ fn latency(ifname: &str, count: usize) -> darwincan::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use darwincan::KeptName;
+    use darwincan_utils::link::{away_line, describe, kept_note, port_warning};
 
     fn parse(line: &str) -> Result<Command, String> {
         parse_command(&line.split_whitespace().collect::<Vec<_>>())

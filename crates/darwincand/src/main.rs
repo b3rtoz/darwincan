@@ -195,9 +195,22 @@ fn run(options: Options) -> ExitCode {
         }
     }
     for name in &vcans {
-        if let Err(e) = daemon.add_vcan(name) {
-            eprintln!("darwincand: cannot create {name}: {e}");
-            return ExitCode::FAILURE;
+        match daemon.add_vcan(name) {
+            Ok(()) => {}
+            // Not a reason to stay down: the name was given to an
+            // adapter on purpose, and only a running daemon can take it
+            // back.
+            Err(darwincand::AddInterfaceError::Reserved) => eprintln!(
+                "darwincand: the virtual interface {name} is not created: the name is kept \
+                 for {} ('canctl link forget {name}' frees it)",
+                daemon
+                    .kept_for(name)
+                    .unwrap_or_else(|| "an adapter".to_string())
+            ),
+            Err(e) => {
+                eprintln!("darwincand: cannot create {name}: {e}");
+                return ExitCode::FAILURE;
+            }
         }
     }
 

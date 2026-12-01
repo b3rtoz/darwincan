@@ -161,6 +161,9 @@ pub(crate) struct Shared {
     everywhere: RwLock<Vec<(u64, Attach)>>,
     /// The names of hardware interfaces. Locked after `buses`.
     names: Mutex<names::Names>,
+    /// Held while the names file is written. Locked before `names`, and
+    /// never with `buses` held.
+    saving: Mutex<()>,
     /// The J1939 stacks, one for each interface with a J1939 socket.
     j1939: j1939::Nodes,
     /// How much message data is held for clients.
@@ -168,7 +171,7 @@ pub(crate) struct Shared {
 }
 
 /// Why an interface could not be renamed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RenameError {
     NoSuchInterface,
     InvalidName,
@@ -177,6 +180,9 @@ pub(crate) enum RenameError {
     Reserved,
     /// A hardware interface has to be off the bus.
     Up,
+    /// The interface has its name, but the name could not be written to
+    /// the file it is kept in: why.
+    NotSaved(String),
 }
 
 impl Shared {
@@ -214,47 +220,61 @@ impl Shared {
     /// Give an interface another name, and keep it for a hardware
     /// interface's adapter. Sockets open on it stay open.
     pub(crate) fn rename(&self, name: &str, new_name: &str) -> Result<(), RenameError> {
-        let mut buses = self.buses.write().unwrap();
-        let bus = buses
-            .get(name)
-            .cloned()
-            .ok_or(RenameError::NoSuchInterface)?;
-        if !is_valid_ifname(new_name) {
-            return Err(RenameError::InvalidName);
-        }
-        if name == new_name {
-            // Its own name again: that name is kept from now on, where
-            // it was only the first that was free.
-            if let Some(identity) = &bus.identity {
-                self.keep_name(&mut self.names.lock().unwrap(), identity, name);
+        let kept = {
+            let mut buses = self.buses.write().unwrap();
+            let bus = buses
+                .get(name)
+                .cloned()
+                .ok_or(RenameError::NoSuchInterface)?;
+            if !is_valid_ifname(new_name) {
+                return Err(RenameError::InvalidName);
             }
-            return Ok(());
+            if name != new_name {
+                if buses.contains_key(new_name) {
+                    return Err(RenameError::AlreadyExists);
+                }
+                if !bus.is_virtual() && bus.is_up() {
+                    return Err(RenameError::Up);
+                }
+            }
+            let mut names = self.names.lock().unwrap();
+            if names
+                .belongs_to_another(new_name, bus.identity.as_deref())
+                .is_some()
+            {
+                return Err(RenameError::Reserved);
+            }
+            // Its own name again changes nothing but that the name is
+            // kept from now on, where it was only the first that was free.
+            if name != new_name {
+                buses.remove(name);
+                bus.set_name(new_name);
+                buses.insert(new_name.to_string(), bus.clone());
+            }
+            match &bus.identity {
+                Some(identity) => names.keep(identity, new_name),
+                None => false,
+            }
+        };
+        // With nothing locked: an interface may be carrying frames while
+        // its name is kept.
+        if kept {
+            self.save_names()
+                .map_err(|e| RenameError::NotSaved(e.to_string()))?;
         }
-        if buses.contains_key(new_name) {
-            return Err(RenameError::AlreadyExists);
-        }
-        if !bus.is_virtual() && bus.is_up() {
-            return Err(RenameError::Up);
-        }
-        let mut names = self.names.lock().unwrap();
-        if names
-            .belongs_to_another(new_name, bus.identity.as_deref())
-            .is_some()
-        {
-            return Err(RenameError::Reserved);
-        }
-        if let Some(identity) = &bus.identity {
-            self.keep_name(&mut names, identity, new_name);
-        }
-        buses.remove(name);
-        bus.set_name(new_name);
-        buses.insert(new_name.to_string(), bus);
         Ok(())
     }
 
-    fn keep_name(&self, names: &mut names::Names, identity: &str, name: &str) {
-        if let Err(e) = names.keep(identity, name) {
-            backends::log(format!("cannot keep the name {name} for next time ({e})"));
+    /// Write the kept names to their file. One at a time, each writing
+    /// what is kept at that moment, so that the file never ends up older
+    /// than what is in memory; and with neither the interfaces nor the
+    /// names locked while the file is written.
+    fn save_names(&self) -> io::Result<()> {
+        let _one_at_a_time = self.saving.lock().unwrap();
+        let file = self.names.lock().unwrap().file();
+        match file {
+            Some((path, text)) => names::write(&path, &text),
+            None => Ok(()),
         }
     }
 
@@ -264,10 +284,14 @@ impl Shared {
         names.belongs_to_another(name, None).map(str::to_string)
     }
 
-    /// Keep a name no longer. Returns whether it was kept. An interface
-    /// that has the name goes on having it while its adapter stays.
-    pub(crate) fn forget_name(&self, name: &str) -> bool {
-        self.names.lock().unwrap().forget(name).is_some()
+    /// Keep a name no longer. Returns whether it was kept, or why that
+    /// could not be written down. An interface that has the name goes on
+    /// having it while its adapter stays.
+    pub(crate) fn forget_name(&self, name: &str) -> io::Result<bool> {
+        if self.names.lock().unwrap().forget(name).is_none() {
+            return Ok(false);
+        }
+        self.save_names().map(|()| true)
     }
 
     /// The names that are kept, and for what.
@@ -360,6 +384,7 @@ impl Daemon {
                 next_index: AtomicU32::new(1),
                 everywhere: RwLock::new(Vec::new()),
                 names: Mutex::new(names::Names::default()),
+                saving: Mutex::new(()),
                 j1939: j1939::Nodes::default(),
                 budget: budget::Budget::new(),
             }),
@@ -383,6 +408,12 @@ impl Daemon {
     /// with no hardware involved.
     pub fn add_vcan(&self, name: &str) -> Result<(), AddInterfaceError> {
         self.shared.add_bus(name, None).map(|_| ())
+    }
+
+    /// The adapter channel a name is kept for, in words, if it is kept:
+    /// why [`add_vcan`](Self::add_vcan) refused it.
+    pub fn kept_for(&self, name: &str) -> Option<String> {
+        self.shared.kept_for(name)
     }
 
     /// Register a hardware channel under `name`.

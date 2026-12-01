@@ -382,8 +382,12 @@ int dcan_interface_down(dcan_control *control, const char *name);
 
 /* Give an interface another name, as ip link set <name> name <new name>.
  * A hardware interface has to be down (DCAN_ERROR_BUSY otherwise); its
- * adapter then has the new name every time it is plugged in. Sockets
- * open on the interface stay open. */
+ * adapter then has the new name every time it is plugged in, and nothing
+ * else gets that name. Sockets open on the interface stay open.
+ *
+ * A hardware interface is otherwise called the first can<N> that is free
+ * when its adapter is found. Giving it the name it has keeps that name
+ * for it, and can be done while it is up. */
 int dcan_interface_rename(dcan_control *control, const char *name,
 			  const char *new_name);
 

@@ -57,6 +57,31 @@ pub(crate) struct Given {
     pub(crate) in_use: Option<String>,
 }
 
+/// The most names that are kept. Far more than there are adapters, and
+/// few enough that the list is quick to search and to send.
+const MAX_KEPT: usize = 1024;
+
+/// Whether text can be an identity in the file: on one line, with
+/// nothing in it that would be read as something else, and not endless.
+fn is_identity(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 256
+        && text == text.trim()
+        && !text.chars().any(|c| c.is_control() || c == '=')
+}
+
+/// Put `text` in the file at `path`.
+pub(crate) fn write(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    // Written beside and moved into place, so that a daemon stopped in
+    // the middle leaves the old list and not half of the new one.
+    let beside = path.with_extension("new");
+    fs::write(&beside, text)?;
+    fs::rename(&beside, path)
+}
+
 /// Whether a name is one the daemon gives by itself.
 fn is_numbered(name: &str) -> bool {
     name.strip_prefix("can")
@@ -64,12 +89,27 @@ fn is_numbered(name: &str) -> bool {
 }
 
 impl Names {
-    /// The names kept in `path`. A file that is not there yet, or cannot
-    /// be read, starts an empty list; lines that make no sense are left
-    /// out. In a file written by darwinCAN 0.1.0 the `can<N>` names are
-    /// left out too: it kept one for every adapter, chosen or not.
+    /// The names kept in `path`. A file that is not there yet starts an
+    /// empty list; lines that make no sense are left out. In a file
+    /// written by darwinCAN 0.1.0 the `can<N>` names are left out too: it
+    /// kept one for every adapter, chosen or not.
+    ///
+    /// A file that is there and cannot be read is left as it is: names
+    /// are then kept for this run only, so that what it holds is not
+    /// written over.
     pub(crate) fn load(path: &Path) -> Names {
-        let text = fs::read_to_string(path).unwrap_or_default();
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => {
+                crate::backends::log(format!(
+                    "cannot read {} ({e}): the names in it are not used, and a name \
+                     given to an interface now is lost when the daemon stops",
+                    path.display()
+                ));
+                return Names::default();
+            }
+        };
         let mut names = Names {
             path: Some(path.to_path_buf()),
             entries: Vec::new(),
@@ -89,12 +129,19 @@ impl Names {
                 .entries
                 .iter()
                 .any(|(n, i)| n == name || i == identity);
-            if !is_valid_ifname(name) || identity.is_empty() || known {
+            if !is_valid_ifname(name) || !is_identity(identity) || known {
                 continue;
             }
             if from_0_1 && is_numbered(name) {
                 left_out += 1;
                 continue;
+            }
+            if names.entries.len() == MAX_KEPT {
+                crate::backends::log(format!(
+                    "{} holds more than {MAX_KEPT} names; the rest are not used",
+                    path.display()
+                ));
+                break;
             }
             names.entries.push((name.to_string(), identity.to_string()));
         }
@@ -112,27 +159,23 @@ impl Names {
         names
     }
 
-    fn save(&self) -> io::Result<()> {
-        let Some(path) = &self.path else {
-            return Ok(());
-        };
+    /// The file as it should be now: where it is and what it holds.
+    /// `None` if the names are kept for this run only. Writing it is
+    /// [`write`]'s part, so that it can be done with nothing locked.
+    pub(crate) fn file(&self) -> Option<(PathBuf, String)> {
+        let path = self.path.clone()?;
         let mut text = format!("{MARKER}\n{HEADER}");
         for (name, identity) in &self.entries {
-            // An identity is made from what a device says of itself.
-            let identity: String = identity
-                .chars()
-                .filter(|c| !c.is_control() && *c != '=')
-                .collect();
             text.push_str(&format!("{name} = {identity}\n"));
         }
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
+        Some((path, text))
+    }
+
+    fn save(&self) -> io::Result<()> {
+        match self.file() {
+            Some((path, text)) => write(&path, &text),
+            None => Ok(()),
         }
-        // Written beside and moved into place, so that a daemon stopped in
-        // the middle leaves the old list and not half of the new one.
-        let beside = path.with_extension("new");
-        fs::write(&beside, text)?;
-        fs::rename(&beside, path)
     }
 
     /// The name for the channel with this identity: the one kept for it,
@@ -186,24 +229,25 @@ impl Names {
     }
 
     /// Keep `name` for the channel with this identity from now on.
-    pub(crate) fn keep(&mut self, identity: &str, name: &str) -> io::Result<()> {
+    /// Returns whether that changes anything: the file is to be written
+    /// then (see [`file`](Self::file)). An identity that could not be
+    /// read back from the file is not kept.
+    pub(crate) fn keep(&mut self, identity: &str, name: &str) -> bool {
+        let kept = self.entries.iter().any(|(n, i)| n == name && i == identity);
+        if kept || !is_identity(identity) {
+            return false;
+        }
         self.entries.retain(|(_, i)| i != identity);
         self.entries.push((name.to_string(), identity.to_string()));
-        self.save()
+        true
     }
 
     /// Keep `name` no longer. Returns the identity of the channel it was
-    /// kept for, or `None` if it was not kept.
+    /// kept for, or `None` if it was not kept; the file is to be written
+    /// if it was.
     pub(crate) fn forget(&mut self, name: &str) -> Option<String> {
         let at = self.entries.iter().position(|(n, _)| n == name)?;
-        let (_, identity) = self.entries.remove(at);
-        if let Err(e) = self.save() {
-            crate::backends::log(format!(
-                "cannot write that {name} is no longer kept ({e}); \
-                 it may be kept again after a restart"
-            ));
-        }
-        Some(identity)
+        Some(self.entries.remove(at).1)
     }
 
     /// The names that are kept, each with the identity of its channel.
@@ -227,6 +271,18 @@ mod tests {
         dir.join("interfaces")
     }
 
+    /// Keep a name and write the file, as the daemon does.
+    fn keep(names: &mut Names, identity: &str, name: &str) {
+        assert!(names.keep(identity, name));
+        names.save().unwrap();
+    }
+
+    fn forget(names: &mut Names, name: &str) -> Option<String> {
+        let identity = names.forget(name);
+        names.save().unwrap();
+        identity
+    }
+
     fn name(names: &Names, identity: &str, taken: impl Fn(&str) -> bool) -> String {
         names.name_for(identity, taken).name
     }
@@ -247,9 +303,9 @@ mod tests {
     fn a_chosen_name_is_kept_and_held() {
         let path = scratch("chosen");
         let mut names = Names::load(&path);
-        names.keep("adapter A", "chassis").unwrap();
+        keep(&mut names, "adapter A", "chassis");
         // A numbered name can be chosen like any other.
-        names.keep("adapter B", "can0").unwrap();
+        keep(&mut names, "adapter B", "can0");
         assert_eq!(
             names.belongs_to_another("chassis", Some("adapter B")),
             Some("adapter A")
@@ -271,7 +327,7 @@ mod tests {
         assert_eq!(name(&again, "adapter B", |n| n == "can1"), "can0");
 
         // Another name for the same channel takes the place of the first.
-        again.keep("adapter A", "body").unwrap();
+        keep(&mut again, "adapter A", "body");
         assert_eq!(again.belongs_to_another("chassis", None), None);
         assert_eq!(name(&Names::load(&path), "adapter A", none), "body");
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
@@ -281,10 +337,10 @@ mod tests {
     fn a_name_that_is_forgotten_is_free_again() {
         let path = scratch("forget");
         let mut names = Names::load(&path);
-        names.keep("adapter A", "can0").unwrap();
+        keep(&mut names, "adapter A", "can0");
         assert_eq!(name(&names, "adapter B", none), "can1");
-        assert_eq!(names.forget("can0").as_deref(), Some("adapter A"));
-        assert_eq!(names.forget("can0"), None);
+        assert_eq!(forget(&mut names, "can0").as_deref(), Some("adapter A"));
+        assert_eq!(forget(&mut names, "can0"), None);
         assert_eq!(name(&names, "adapter B", none), "can0");
         assert!(Names::load(&path).kept().is_empty());
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
@@ -293,7 +349,7 @@ mod tests {
     #[test]
     fn a_kept_name_in_use_by_something_else_stays_kept() {
         let mut names = Names::default();
-        names.keep("adapter A", "chassis").unwrap();
+        keep(&mut names, "adapter A", "chassis");
         // A virtual interface is called chassis just now.
         let taken = |name: &str| name == "chassis";
         assert_eq!(
@@ -352,8 +408,53 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.starts_with(MARKER), "{text}");
         let mut again = Names::load(&path);
-        again.keep("adapter A", "can0").unwrap();
+        keep(&mut again, "adapter A", "can0");
         assert_eq!(Names::load(&path).kept().len(), 3);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_left_alone() {
+        let path = scratch("unreadable");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // Not text: a byte that is no UTF-8.
+        let held = [b"chassis = adapter A\n".as_slice(), &[0xFF, b'\n']].concat();
+        fs::write(&path, &held).unwrap();
+        let mut names = Names::load(&path);
+        assert!(names.kept().is_empty());
+        // What is kept now is for this run only, and the file stays.
+        assert!(names.keep("adapter B", "body"));
+        assert_eq!(names.file(), None);
+        names.save().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), held);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn keeping_what_is_kept_changes_nothing() {
+        let mut names = Names::default();
+        assert!(names.keep("adapter A", "can0"));
+        assert!(!names.keep("adapter A", "can0"));
+        assert!(names.keep("adapter A", "chassis"));
+        assert_eq!(names.kept().len(), 1);
+        // An identity that would not survive the file is not kept.
+        assert!(!names.keep("adapter = B", "can1"));
+        assert!(!names.keep("adapter\nB", "can1"));
+        assert_eq!(names.kept().len(), 1);
+    }
+
+    #[test]
+    fn a_file_with_too_many_names_is_cut_short() {
+        let path = scratch("many");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut text = format!("{MARKER}\n");
+        for n in 0..MAX_KEPT + 10 {
+            text.push_str(&format!("n{n} = adapter {n}\n"));
+        }
+        text.push_str(&format!("long = {}\n", "x".repeat(300)));
+        fs::write(&path, text).unwrap();
+        let names = Names::load(&path);
+        assert_eq!(names.kept().len(), MAX_KEPT);
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

@@ -1018,7 +1018,9 @@ const MAX_SMALL_PAYLOAD: usize = 64 * 1024;
 /// for a message that never has them.
 fn max_payload(ty: u16) -> usize {
     match ty {
-        T_ISOTP_SEND | T_ISOTP_DATA | T_J1939_SEND | T_J1939_DATA | T_IFACES => MAX_PAYLOAD,
+        T_ISOTP_SEND | T_ISOTP_DATA | T_J1939_SEND | T_J1939_DATA | T_IFACES | T_KEPT_NAMES => {
+            MAX_PAYLOAD
+        }
         _ => MAX_SMALL_PAYLOAD,
     }
 }

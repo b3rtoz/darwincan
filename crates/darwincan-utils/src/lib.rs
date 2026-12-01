@@ -13,6 +13,7 @@ use darwincan::{
 pub mod acd;
 pub mod isotpdump;
 pub mod j1939;
+pub mod link;
 pub mod sniffer;
 
 /// Print `tool: message` to stderr and return a failure exit code.

@@ -17,9 +17,15 @@ darwinCAN has no stable interface before version 1.0: any release may change the
 ### Added
 
 - `canctl link forget <name>` stops keeping a name, without stopping the daemon.
-- `canctl link show` marks the interfaces whose name is kept, and lists the names kept for adapters that are not plugged in.
+- `canctl link show` marks the interfaces whose name is kept, and lists the names kept for adapters that are not plugged in. Those extra lines have `kept` in the second column: a script that reads the first column as the list of interfaces should skip them.
 - The daemon's log says why an adapter was not given the lowest free name, and a name that is refused because it is kept for an adapter says which adapter and how to free it.
 - Rust: `Control::forget` and `Control::kept_names`.
+
+### Fixed
+
+- A file of saved names that cannot be read is left as it is. It was treated as empty and then written over.
+- `canctl` reports an error when a name could not be saved to the file, where it used to report success.
+- The daemon starts when the name of a virtual interface it is to create is kept for an adapter. It says so and leaves that virtual interface out, where it used to refuse to start.
 
 ## 0.1.0 (2026-11-18)
 
