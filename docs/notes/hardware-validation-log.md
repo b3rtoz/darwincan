@@ -31,10 +31,10 @@ target/release/canctl -details link show
 Things that have already cost time:
 
 - **Keep the Mac awake.** It idle-sleeps after a few minutes, and waits in a test stop counting while it sleeps. Run `caffeinate -i -t 900 &` first. Sleep itself is a test case (see below), but not by accident.
-- **A bitrate mismatch or a missing node does not give bus-off** on a two-node bus. The sender stops at error-passive: once the other node is error-passive too it no longer destroys the frame, and a missing acknowledgement does not raise the counter further. The unterminated X6 channel that went bus-off on 2026-11-12 stopped at error-passive (receive) on 2026-11-13. Bus-off needs a real fault: CAN-H bridged to CAN-L for a second or two while both adapters send every 50 ms. Check the recording for error frames before going on; one of three attempts made no contact and left no trace.
+- **A bitrate mismatch or a missing node does not give bus-off** on a two-node bus. The sender stops at error-passive: once the other node is error-passive too it no longer destroys the frame, and a missing acknowledgment does not raise the counter further. The unterminated X6 channel that went bus-off on 2026-11-12 stopped at error-passive (receive) on 2026-11-13. Bus-off needs a real fault: CAN-H bridged to CAN-L for a second or two while both adapters send every 50 ms. Check the recording for error frames before going on; one of three attempts made no contact and left no trace.
 - **The X6 keeps frames it was handed while bus-off** and sends them in a burst when it is restarted (39 frames seen). The classic PCAN-USB discards them. Since 2026-11-13 the daemon refuses frames for a bus-off interface, so only those already in the adapter are affected.
 - **`candump` on several interfaces ends when one of them is removed.** Start another before going on with a test.
-- **Check which interface is which on every daemon start.** Interfaces are numbered in the order the adapters are found. The same bench has come up as classic = `can0`, X6 = `can1`–`can6`, and as X6 = `can0`–`can5`, classic = `can6`. Read `canctl -details link show` before every run. Adapters there when the daemon starts are taken in the order of the ports they are plugged into; one plugged in later takes the first free names. Since 2026-11-14 the X6's six interfaces keep their order among themselves (connector CAN1 is its first), but which six names they are still depends on the above.
+- **Check which interface is which on every daemon start.** Interfaces are numbered in the order the adapters are found, as on Linux, unless a name was set for them (`canctl link set can0 name can0` keeps a number). The same bench has come up as classic = `can0`, X6 = `can1`–`can6`, and as X6 = `can0`–`can5`, classic = `can6`. Read `canctl -details link show` before every run. Adapters there when the daemon starts are taken in the order of the ports they are plugged into; one plugged in later takes the first free names. The X6's six interfaces keep their order among themselves (connector CAN1 is its first). Between 2026-11-15 and the change of 2026-11-30 every adapter kept the name it first had.
 - **Only X6 connector CAN1 is identified.** It is the X6's first interface. The other five should follow in the order printed on the housing; that is unconfirmed until something is wired to them.
 - **Settings persist across down and up**, as on Linux. After `listen-only on`, say `listen-only off` to transmit again.
 - **Frames queued in an adapter survive down and up** and are sent when the interface comes back. After a test that fills the transmit buffer, expect stale frames and error states that were reported before a new `candump` attached.
@@ -89,17 +89,17 @@ On 2026-11-12 unless a date is given, classic CAN unless stated. "A" is the clas
 | Back-to-back floods at 125 kbit/s, 500 kbit/s and 1 Mbit/s, both directions | Pass: every frame received, in order, over 40,000 frames in total |
 | Streams at 1 ms and 10 ms spacing, both directions | Pass, no loss |
 | ISO-TP, 4095 bytes, both directions, STmin 5 ms, 1 ms, 0.5 ms and 0 | Pass, data identical |
-| Listen-only on the X6 while A sends | Pass: A gets no acknowledgement and goes error-passive; the X6 sees the frame |
+| Listen-only on the X6 while A sends | Pass: A gets no acknowledgment and goes error-passive; the X6 sees the frame |
 | Listen-only on A while the X6 sends | Pass, likewise |
 | Sleep and wake with three interfaces up (A, X6 CAN1 and the second channel of the same X6 device), 2026-11-13 | Pass after a fix. The daemon restored all three and sent "restarted" error frames; 500 of 500 frames at 1 ms spacing arrived in each direction after an 85 s sleep. The X6's receive timestamps were frozen after the first wake (see the bugs table); after the fix and a second sleep every gap was 0.83–1.15 ms |
-| Daemon stopped by SIGTERM with three interfaces up, 2026-11-13 | Pass: the log says "taken off the bus" for each; after a restart a frame from A alone got no acknowledgement and A went error-passive |
-| Daemon killed by SIGKILL with A and X6 CAN1 up, 2026-11-13 | Pass after a fix. The X6 stayed on the bus and acknowledged A's frame while the restarted daemon listed it as down. With channels taken off the bus at attach, the same frame gets no acknowledgement |
-| Unplug A while up, sending and receiving at 20 ms spacing, with a `candump` attached, 2026-11-13 | Pass: "can0 removed" logged, `candump` told and ended, the sender's frame refused (with an unhelpful "unknown error", since reworded), the X6 went error-passive for want of an acknowledgement. Replugged, it attached as `can0`, down; 500 of 500 frames each way once up |
+| Daemon stopped by SIGTERM with three interfaces up, 2026-11-13 | Pass: the log says "taken off the bus" for each; after a restart a frame from A alone got no acknowledgment and A went error-passive |
+| Daemon killed by SIGKILL with A and X6 CAN1 up, 2026-11-13 | Pass after a fix. The X6 stayed on the bus and acknowledged A's frame while the restarted daemon listed it as down. With channels taken off the bus at attach, the same frame gets no acknowledgment |
+| Unplug A while up, sending and receiving at 20 ms spacing, with a `candump` attached, 2026-11-13 | Pass: "can0 removed" logged, `candump` told and ended, the sender's frame refused (with an unhelpful "unknown error", since reworded), the X6 went error-passive for want of an acknowledgment. Replugged, it attached as `can0`, down; 500 of 500 frames each way once up |
 | Unplug the X6 likewise, 2026-11-13 | Pass: all six interfaces removed, `candump` and sender ended the same way. Replugged, the three devices attached under the same names, down and without their earlier settings; 500 of 500 frames each way once up, gaps 0.79–1.21 ms |
 | Bus-off by a short between CAN-H and CAN-L, both adapters sending every 50 ms, 2026-11-13 | Pass after a fix. Both reported error-warning, error-passive and bus-off within a millisecond. Neither came back by itself in 30 s. Down and up recovered each; frames crossed both ways again. Before the fix `cansend` went on succeeding and its frames were echoed to clients though none reached the bus; after it, both senders were refused with "is bus-off; take it down and up again" until the restart |
 | ISO-TP regression after the day's changes, 4095 bytes, both directions, STmin 5 ms, 1 ms and 0, 2026-11-13 | Pass, data identical in all six. Pacing as on 2026-11-12. One gap of 12.4 ms at STmin 5 ms from the X6 to A, not explained |
-| Soak: 30 minutes, 1.8 million counted frames in each direction at once, 1 ms spacing (about half bus load), 2026-11-13 | Pass for delivery: every frame received in both directions, in order, no error frames. Timing: 99.94 % of the gaps at the X6 and 99.98 % at A were within 0.5–1.5 ms, with two unexplained effects listed under Open |
-| Soak after the calibration fix: 12 minutes, 720,000 frames each way at 1 ms spacing, with `canctl latency vcan0` looping beside it, 2026-11-13 | Pass for delivery: nothing lost, nothing out of order, no error frames, no timestamp running backwards. Gaps under 0.5 ms at the X6 fell from 470 in 30 minutes to 20 in 12, all next to a stall. Stalls of 5–11 ms were still there: see Open |
+| Soak: 30 minutes, 1.8 million counted frames in each direction at once, 1 ms spacing (about half bus load), 2026-11-13 | Pass for delivery: every frame received in both directions, in order, no error frames. Timing: 99.94% of the gaps at the X6 and 99.98% at A were within 0.5–1.5 ms, with two unexplained effects listed under Open |
+| Soak after the calibration fix: 12 minutes, 720,000 frames each way at 1 ms spacing, with `canctl latency vcan0` looping beside it, 2026-11-13 | Pass for delivery: nothing lost, nothing out of order, no error frames, no timestamp running backward. Gaps under 0.5 ms at the X6 fell from 470 in 30 minutes to 20 in 12, all next to a stall. Stalls of 5–11 ms were still there: see Open |
 | Down and up from error-passive, 2026-11-13 | Pass on an unwired X6 channel: "error active" reported, then errors counted afresh. Bus-off itself was not reached |
 
 ### Transmit echo from the adapters (probe, 2026-11-13)
@@ -201,22 +201,22 @@ The daemon moved from `nusb` 0.1.14 to 0.2.9, which changed every USB call in bo
 | Attach, serial number and firmware information | Pass, both adapters; the library's delivery thread found by name |
 | Data, remote and extended frames, both directions | Pass |
 | Unacknowledged frames shown only once acknowledged, both adapters | Pass |
-| X6 taken down with frames waiting | Pass: none goes out afterwards |
+| X6 taken down with frames waiting | Pass: none goes out afterward |
 | 40 unacknowledged frames, each adapter | Pass: 32 taken, 8 refused |
 | Floods of 20,000 frames, each direction | Pass: all received, in order |
 | ISO-TP, 4095 bytes: X6 at STmin 5 ms and 1 ms, A at 5 ms and 0 | Pass: 11 transfers identical; shortest idle time 5.91 ms (X6, 5 ms), 5.23 ms (A, 5 ms), 1.34 ms (X6, 1 ms) |
 | Soak, 12 minutes, 720,000 frames each way at 1 ms spacing | Pass: nothing lost or out of order, no error frames, no gap over 5 ms, all but 12 of 1.44 million gaps within 0.5–1.5 ms; no late delivery reported, nor anything else, by `--timing-log 3` |
-| Daemon stopped by SIGTERM with both adapters up | Pass: both taken off the bus; after a restart a frame from A alone got no acknowledgement |
+| Daemon stopped by SIGTERM with both adapters up | Pass: both taken off the bus; after a restart a frame from A alone got no acknowledgment |
 
 | Each adapter unplugged from the dock, and the dock from the Mac, idle bus | Pass: the daemon kept running, every interface was removed and came back (down) each time, frames passed again once they were brought up |
 | The same three unplugs with each adapter sending every 20 ms | Pass, with the naming fault below. The sender and `candump` on a pulled adapter end with "the interface was removed (adapter unplugged)"; the sender on the other ends with "adapter transmit buffer is full" once nothing acknowledges. Pulling the dock ended one sender with "USB transfer failed while sending a frame (unknown (error 0xe00002ed)); was the adapter unplugged?", the reworded error seen on hardware for the first time. After the PCAN-USB and the X6 were each plugged back in and brought up, frames passed again in both directions |
 | Sleep for 18 s and wake, each adapter sending every 20 ms | Pass: "woke from sleep, restoring interfaces", both interfaces "restarted", the senders and `candump` carried on without being restarted; frames in both directions again 0.25 s after the daemon noticed the wake, timestamps continuous |
 
-**The X6's interfaces changed places when the dock was plugged back in.** The X6 is three USB devices behind its own hub, all with the same serial number, and interfaces are numbered in the order devices are found. After the dock came back the three were found in another order, at the same USB addresses as before: connector CAN1 was `can1` before and `can3` after. The senders restarted on `can0` and `can1`, got no acknowledgement, and it looked like a dead bus. Listening on all six channels found the cable on `can3`, and `can0` and `can3` then exchanged frames. So neither the order of arrival nor the USB address tells the X6's devices apart; the port on the X6's hub does, and the daemon now goes by it: see the bugs table.
+**The X6's interfaces changed places when the dock was plugged back in.** The X6 is three USB devices behind its own hub, all with the same serial number, and interfaces are numbered in the order devices are found. After the dock came back the three were found in another order, at the same USB addresses as before: connector CAN1 was `can1` before and `can3` after. The senders restarted on `can0` and `can1`, got no acknowledgment, and it looked like a dead bus. Listening on all six channels found the cable on `can3`, and `can0` and `can3` then exchanged frames. So neither the order of arrival nor the USB address tells the X6's devices apart; the port on the X6's hub does, and the daemon now goes by it: see the bugs table.
 
 During that, `can1`, by then a connector with nothing on it, reported "error passive (receive)" with rx 135 each time it was brought up for sending, while the PCAN-USB was resending an unacknowledged frame on another connector. In listen-only it reported nothing. This is the "500 kbit/s receive-counter observation" under Open again.
 
-Also learnt: `listen-only on` stays set through down and up, as on Linux, until `listen-only off` is given.
+Also learned: `listen-only on` stays set through down and up, as on Linux, until `listen-only off` is given.
 
 Not run again on this build: bus-off (the short could not be made that day). The bus-off results above are from the build before the move.
 
@@ -355,7 +355,7 @@ Connectors CAN1 and CAN5 (`can0`, `can4`), 500 kbit/s with 2 Mbit/s data. The C 
 
 Cyclic sending from `can0`, 20 seconds each, with the job's data changed once a second, by the example `crates/darwincan/c/cyclic.c`. Time between consecutive frames, by the adapters' timestamps:
 
-| Job | Measured at | Intervals | Shortest | 1 % | Median | 99 % | Longest | Off by more than 0.1 ms |
+| Job | Measured at | Intervals | Shortest | 1% | Median | 99% | Longest | Off by more than 0.1 ms |
 |---|---|---|---|---|---|---|---|---|
 | Every 1 ms | `can4`, receiving | 20,059 | 0.898 ms | 0.971 | 1.001 | 1.028 | 1.130 | 13 |
 | Every 1 ms | `can0`, its report of sending | 20,059 | 0.898 | 0.971 | 1.001 | 1.027 | 1.131 | 13 |
@@ -368,7 +368,7 @@ The 10 ms job looks less even than the 1 ms one. That is probably the measuremen
 
 For comparison, the same on the virtual bus, where the timestamp is the daemon's own: every interval of the 1 ms job within 0.023 ms of 1 ms (20,080 intervals), of the 10 ms job within 0.017 ms.
 
-### Names, indices and the rest of the Linux behaviour (2026-11-15)
+### Names, indices and the rest of the Linux behavior (2026-11-15)
 
 Both adapters attached, nothing transmitted for the naming checks.
 
@@ -376,7 +376,7 @@ Both adapters attached, nothing transmitted for the naming checks.
 |---|---|
 | First start with no names kept | X6 `can0`–`can5`, now described as channels 1 to 6 across its three USB devices; classic PCAN-USB `can6`. Written to `~/Library/Application Support/darwincan/interfaces`, the X6 by serial number and channel, the classic adapter (serial `FFFFFFFF`, that is none) by USB port |
 | Two more starts | The same names each time |
-| `canctl link set can4 name rear`, then a restart | `rear` is X6 channel 5 after the restart; `can4` was free for a virtual interface meanwhile. Renamed back afterwards |
+| `canctl link set can4 name rear`, then a restart | `rear` is X6 channel 5 after the restart; `can4` was free for a virtual interface meanwhile. Renamed back afterward |
 | Renaming to a name in use | Refused |
 | `cansend can0` with `can0` down | "can0 is down" at once, exit status 1 |
 | C self-test between `can0` and `can4` (connectors CAN1 and CAN5, 500 kbit/s / 2 Mbit/s), three runs | Pass. It now waits with `poll` before receiving, checks the interface index of received frames, and renames an interface |
@@ -415,7 +415,7 @@ Not done: a real J1939 device or Linux's stack at the other end. Both ends here 
 | `IsoTpSocket`, 4000 bytes, STmin 1 ms asked by the receiver, and a short answer back | Intact in 1.41 s. 571 consecutive frames 2.30 to 2.64 ms apart, none under STmin |
 | `bus.transmit_failures` on both | 0 |
 
-Interfaces taken down afterwards.
+Interfaces taken down afterward.
 
 ### Kvaser USBcan Light 4xHS against the X6 (2026-11-15)
 
@@ -429,17 +429,17 @@ What the adapter says of itself: 4 channels, an 80 MHz controller, takes frames 
 | Standard, 29-bit, remote, empty and all-ones-identifier frames, each way | Intact, with the kind and length they were sent with |
 | The Kvaser's report of a frame sent against the X6's reception of it, and the reverse | Within 100 µs of each other in every case seen (−98 to +62 µs): two makers' clocks, each brought to the daemon's |
 | 2000 frames back to back, each way | All received, in order; a report for each, in order; 1.00 s on the bus |
-| Both directions at once at 40 % bus load each, 48,000 frames each way, 74 s | All received, in order; no send refused; nothing in the timing log |
+| Both directions at once at 40% bus load each, 48,000 frames each way, 74 s | All received, in order; no send refused; nothing in the timing log |
 | `send_periodic` every 10 ms from the Kvaser for 3 s | 301 frames 9.88 to 10.14 ms apart, median 10.00 |
 | ISO-TP, 4000 bytes, STmin 1 ms: Kvaser to X6, and X6 to Kvaser | Intact both ways. Consecutive frames 1.52 to 1.76 ms apart from the Kvaser, 1.90 to 2.15 ms from the X6: a frame takes 0.5 ms, so the Kvaser's gaps are 0.02 to 0.26 ms over STmin and never under |
 | One frame with nobody to acknowledge it | Error-passive reported once; the frame stays with the adapter |
 | 100 frames with nobody to acknowledge | 31 more taken, then each refused after 500 ms with "adapter transmit buffer is full"; the program is told of each |
 | Down and up after that, then the X6 joins | Nothing of what was waiting goes out; a new frame does, and is reported sent |
 | Three frames waiting when the X6 joins | All three go out and are reported; error-active reported within the next state poll |
-| Daemon killed (`kill -9`) with the channel up, a new daemon started | The new daemon takes the channel off the bus as it attaches: the X6, sending alone afterwards, goes error-passive unacknowledged |
+| Daemon killed (`kill -9`) with the channel up, a new daemon started | The new daemon takes the channel off the bus as it attaches: the X6, sending alone afterward, goes error-passive unacknowledged |
 | Channels 2 to 4, wired to nothing: up and down; channel 1 at 10 kbit/s and 1 Mbit/s | The adapter takes each bit timing and reads it back the same |
 
-What was learnt about the adapter:
+What was learned about the adapter:
 
 - **Timestamps come in steps of 102.4 µs.** It counts 80 MHz ticks, as the reference driver says, but the low 13 bits of every stamp are ones: each is rounded up to the end of its step. Gaps between received frames therefore read as 409.6 or 512 µs where the X6 reads 417 to 453. Rounded up means never early, which timing STmin from the stamps depends on.
 - **It reports no error counters.** Its state events and its bus-error reports carry zeros for both, so an error frame from this adapter says "error counters tx 0 rx 0" and cannot say whether sending or receiving caused the state. Linux shows the same. (Each bus-error report has a field that rose by 8 with every unacknowledged attempt, up to 128, as the transmit counter does; the reference driver does not read it and neither does this one.)
@@ -476,7 +476,7 @@ Two of its channels on one bus, the same day: the X6 taken off, Kvaser channels 
 | 2000 frames back to back, each way | All received and all reported, in order; none refused |
 | `send_periodic` every 10 ms for 3 s | 301 frames, 9.83 to 10.14 ms apart |
 | ISO-TP, 4000 bytes, STmin 1 ms, each way | Intact in 0.88 s. Consecutive frames read 1.43, 1.54 or 1.64 ms apart, which is as close as stamps in steps of 0.1 ms can say; against the X6's finer stamps the same transfer never read under 1.52 ms |
-| Both directions at once at 40 % bus load each, 24,000 frames each way, 38 s | All received, in order; none refused; no error frames; nothing in the timing log |
+| Both directions at once at 40% bus load each, 24,000 frames each way, 38 s | All received, in order; none refused; no error frames; nothing in the timing log |
 
 Not done: bus-off (needs a short between CAN-H and CAN-L; the backend stops the channel on it, as the reference driver does, untested), channels 3 and 4 with traffic, bitrates other than 250 kbit/s with traffic.
 
@@ -515,7 +515,7 @@ The first run with something other than darwinCAN at the far end. The Kvaser USB
 | darwinCAN's socket closed 80 ms into sending 1785 bytes | darwinCAN sent an abort with reason 250 and the sender's role in the third byte (`FF FA FC`). Linux ended its receive session at once (`RX ABT`, protocol error), not 750 ms later by timeout: it accepts an abort that says who sent it |
 | A packet lost on the way from Linux to darwinCAN: a forwarder between `can0` and a virtual interface left out packet 4 of 15 once, and the darwinCAN socket was on the virtual interface | darwinCAN asked again from packet 4 (`CTS` for 12 packets) 1.8 ms after packet 15. Linux sent packets 4 to 15 again, then at once an abort with reason 5. darwinCAN had the whole message by then, delivered it intact and acknowledged it. Linux's sender reported the message as failed (`TX ABT`, "State not recoverable") |
 
-What this shows: the two stacks carry each other's messages by every transport there is, and an abort from darwinCAN is understood. It also shows one way they do not agree. Linux 6.8 sends an abort after it has answered a request for packets again, so a message that darwinCAN repaired arrives while its Linux sender is told that it failed. Watched on a virtual interface inside the virtual machine, with the other node played frame by frame, Linux's stack also did not ask again for a missing packet (it aborted with a timeout), sent packets again from wherever it was asked, ended a session on an acknowledgement that came early, and put FFh in the third byte of its aborts. darwinCAN follows SAE J1939-21 (May 2022) in each of these; see the decisions record.
+What this shows: the two stacks carry each other's messages by every transport there is, and an abort from darwinCAN is understood. It also shows one way they do not agree. Linux 6.8 sends an abort after it has answered a request for packets again, so a message that darwinCAN repaired arrives while its Linux sender is told that it failed. Watched on a virtual interface inside the virtual machine, with the other node played frame by frame, Linux's stack also did not ask again for a missing packet (it aborted with a timeout), sent packets again from wherever it was asked, ended a session on an acknowledgment that came early, and put FFh in the third byte of its aborts. darwinCAN follows SAE J1939-21 (May 2022) in each of these; see the decisions record.
 
 Two faults were found. The daemon did not put on the bus what a J1939 stack still had to send when its last socket closed, so the abort for an unfinished message was never sent; in the first run Linux waited for its timeout. The stack now ends once those frames are out. And a first version of the forwarder passed frames round in a circle for about eight seconds (some 30,000 frames on the bench bus); both controllers stayed error-active. The forwarder now uses one socket for each interface, which does not receive what it sent.
 
@@ -570,7 +570,7 @@ Measured on virtual interfaces with the release build, and then run on the bench
 | Check | Result |
 |---|---|
 | Daemon memory after three J1939 messages of 117,440,505 bytes that nobody received | 7 MB after each, and about 120 MB while one was held. Before the change: 234, 346 and 458 MB, which stayed |
-| A J1939 message of 20 MB delivered on a virtual interface | Intact, in 0.64 s; 7 MB afterwards |
+| A J1939 message of 20 MB delivered on a virtual interface | Intact, in 0.64 s; 7 MB afterward |
 | 500 ISO-TP messages of 4095 bytes one after another, as a flash sends its blocks | All received, in 1.4 s |
 | ISO-TP, 4000 bytes, receiver asking for STmin 5 ms | Gaps of 5.003 to 5.037 ms, none under |
 | Delivery latency on a virtual interface, six runs before and six after, twice | Medians 84 to 132 µs before and 21 to 92 µs after; 99th percentiles 156 to 217 µs before and 62 to 167 µs after. One run after the change had a single sample of 13 ms; single samples of 1 to 2 ms occurred before the change too |
@@ -599,9 +599,9 @@ The classic PCAN-USB against the X6, 500 kbit/s unless stated:
 | The partner down, five frames sent, the partner brought up | Nothing is shown as sent for 2 s but the error states; all five are shown, in order, when the partner is up. Each way |
 | Five frames waiting, the sender taken down and up, the partner brought up | None of the five goes out; a new frame does. Each way |
 | 40 frames with nobody to acknowledge | 32 taken, 8 refused after 500 ms each with "adapter transmit buffer is full". When the partner comes up all 32 arrive, in order. Each way |
-| Both directions at once, a frame every millisecond each way, for 8 minutes | The first 240,000 frames each way were recorded at both ends: none lost, none out of order, no error frames, no timestamp running backwards, and all but two gaps in each direction between 0.5 and 1.5 ms. The captures were full after 4 minutes, so the second half was sent but not checked. Nothing in the timing log |
-| Daemon stopped by SIGTERM with both up | "taken off the bus" logged for each; after a restart a frame from the classic PCAN-USB alone got no acknowledgement |
-| Daemon killed by SIGKILL with both up | The next daemon listed both as down, and a frame from either alone got no acknowledgement; 500 of 500 frames each way once both were up again |
+| Both directions at once, a frame every millisecond each way, for 8 minutes | The first 240,000 frames each way were recorded at both ends: none lost, none out of order, no error frames, no timestamp running backward, and all but two gaps in each direction between 0.5 and 1.5 ms. The captures were full after 4 minutes, so the second half was sent but not checked. Nothing in the timing log |
+| Daemon stopped by SIGTERM with both up | "taken off the bus" logged for each; after a restart a frame from the classic PCAN-USB alone got no acknowledgment |
+| Daemon killed by SIGKILL with both up | The next daemon listed both as down, and a frame from either alone got no acknowledgment; 500 of 500 frames each way once both were up again |
 | The classic PCAN-USB unplugged while sending and receiving every 20 ms, then the X6 likewise | The programs on the removed interface were told at once ("the interface was removed", "USB transfer failed while sending a frame"), the daemon carried on, the other adapter went error-passive and its sender was refused after a second. Each came back under the same names, down; 500 of 500 frames each way once up |
 | Sleep and wake, twice (4 minutes and 2.5 minutes asleep), a frame every 10 ms each way from one Python program | "woke from sleep, restoring interfaces" and both restored each time; a "restarted" error frame on each interface; the program carried on and no send was refused. 217 of 74,868 frames were lost around the two sleeps |
 
@@ -620,9 +620,9 @@ The Kvaser USBcan Light 4xHS (channel 1, `can7`) against the X6, 250 kbit/s:
 | The X6 down, five frames from the Kvaser, the X6 brought up | Shown as sent only then, in order, and all five received |
 | Five frames waiting, the Kvaser taken down and up | None goes out; a new frame does |
 | 40 frames with nobody to acknowledge | 32 taken, 8 refused; all 32 arrive in order when the X6 comes up |
-| Both directions at once at 40 % bus load each, 96,000 frames each way, 120 s | All received, in order; none refused; no error frames; nothing in the timing log |
-| Daemon stopped by SIGTERM with both up (not run on this adapter before) | "can7 taken off the bus"; after a restart a frame from the X6 alone got no acknowledgement |
-| Daemon killed by SIGKILL with both up | The next daemon took the channel off the bus as it attached: the X6 alone got no acknowledgement |
+| Both directions at once at 40% bus load each, 96,000 frames each way, 120 s | All received, in order; none refused; no error frames; nothing in the timing log |
+| Daemon stopped by SIGTERM with both up (not run on this adapter before) | "can7 taken off the bus"; after a restart a frame from the X6 alone got no acknowledgment |
+| Daemon killed by SIGKILL with both up | The next daemon took the channel off the bus as it attached: the X6 alone got no acknowledgment |
 | Unplugged while sending and receiving every 20 ms | The programs on `can7` were told at once, the four interfaces were removed, the X6 went error-passive and its sender was refused |
 | Sleep and wake (111 s asleep), a frame every 10 ms each way | Both restored 0.24 s after the wake, a "restarted" error frame on each, no send refused; 25 of 5887 frames lost each way |
 
@@ -648,6 +648,39 @@ One fault was found. Plugged in while a web browser (Google Chrome) was running,
 
 Not done: bus-off (not provoked on any adapter in this run), the Kvaser's channels 2 to 4, bitrates other than 250 kbit/s on the Kvaser, CAN FD at other bitrates than 500 kbit/s with 2 Mbit/s, the classic PCAN-USB behind a hub or a dock, and a run longer than 8 minutes. The retry was not seen to act against the browser itself, only against a second daemon. Under the launch agent, on a virtual interface, the same latency measurement gave medians of 85 to 100 µs within the hour; that difference was not looked into.
 
+### Interface names as on Linux, and kept names (2026-12-01)
+
+The classic PCAN-USB and the PCAN-USB X6, plugged in and out by hand. No interface was brought up and nothing was transmitted: the checks are of names only. The daemon was the build of the change of 2026-11-30, on its own socket, with a copy of the names file that 0.1.0 had written on this machine (twelve `can<N>` lines for the three adapters, the classic PCAN-USB in two ports). The Kvaser USBcan Light 4xHS was attached at the end, and not brought up either.
+
+| Check | Result |
+|---|---|
+| The daemon reads the 0.1.0 names file | Logged that 12 `can<N>` names are no longer kept and 0 chosen names are, and wrote the file anew with its first line and no names |
+| The classic PCAN-USB plugged in alone | `can0`; nothing written to the file |
+| The classic unplugged, the X6 plugged into the same port | `can0`–`can5`, channels 1 to 6 in order; nothing written to the file |
+| `canctl link set can0 name can0`, `can1 name can1`, `can5 name rear` on the X6 | Accepted, with no warning; `canctl list` marks the three "(name kept)"; the file holds those three lines, by serial number and channel |
+| The X6 unplugged, the classic plugged in | `can2`. Log: "PCAN-USB at USB 02 port 1 is called can2, not can0: can0 is kept for PCAN-USB X6 serial … channel 1, which is not plugged in ('canctl link forget can0' frees it)" |
+| The X6 plugged into another port (another USB bus) | Channels 1, 2 and 6 are `can0`, `can1` and `rear` again; channels 3 to 5 took `can3`–`can5`, the numbers that were free |
+| `canctl link set can2 name classic` on the classic PCAN-USB | Accepted, with the warning that the adapter has no serial number and the name belongs to that USB port; `canctl list` marks it "(name kept for this USB port)" |
+| The classic moved to another port | `can2`; `canctl list` shows `classic` as kept and not plugged in, with the port it is kept for |
+| `canctl link set can2 name classic` while `classic` is kept for the other port | Refused: "classic is kept for PCAN-USB at USB 02 port 1; 'canctl link forget classic' frees it" |
+| `canctl link forget classic`, then the same `set` again | Both accepted; the name is now kept for the new port, with the warning |
+| The daemon stopped and started twice, both adapters attached | The same names both times: `classic`, `can0`, `can1`, `rear` where they were kept, and `can2`–`can4` for X6 channels 3 to 5 |
+| The classic unplugged, the Kvaser plugged in | `can5`–`can8`, the lowest numbers free beside the X6's; `classic` stayed kept and listed as not plugged in |
+| `canctl link set can6 name kv2` on the Kvaser, then the daemon stopped and started | Accepted, with no warning. After the start Kvaser channel 2 is `kv2`. The Kvaser was found before the X6 this time (it is on the USB bus with the lower number) and its other channels took `can2`–`can4`; the X6 kept `can0`, `can1` and `rear`, and its channels 3 to 5 became `can5`–`can7` |
+
+One thing to know from the restarts: X6 channels 3 to 5 were `can3`–`can5`, then `can2`–`can4` once the classic no longer took `can2`, then `can5`–`can7` with the Kvaser found first. That is the behavior meant, as on Linux: a number that is not kept depends on what else has a name.
+
+Not done: a dock, and sleep and wake with kept names.
+
+Later the same day, with the build after the review of the change (the names file is now written with nothing locked), a name was kept for a channel that is up. The X6 and the Kvaser were attached; the Kvaser was not brought up. One X6 channel was up at 500 kbit/s, listen-only, and nothing was transmitted.
+
+| Check | Result |
+|---|---|
+| `canctl link set can4 name can4` while `can4` is up | Accepted; `canctl link show can4` marks it "(name kept)" and still up; the file holds the line |
+| `canctl link set can4 name front` while `can4` is up | Refused: "can4 is up; take it down before changing its name" |
+| The same after `set can4 down`, then `set front up` and `set front name front` | All accepted; the file holds `front` in place of `can4`, one line |
+| `canctl link forget front`, then `canctl link forget can4` | The first accepted and the file is left with no names; the second refused: "can4 is not a name that is kept for an adapter". The interface is called `front` until it is attached again |
+
 ## Bugs found on hardware and fixed
 
 | Symptom | Cause | Fixed |
@@ -659,12 +692,12 @@ Not done: bus-off (not provoked on any adapter in this run), the Kvaser's channe
 | X6 receive timestamps frozen after a wake when two channels of one X6 device were up: frames stamped in clumps 100 ms apart | The adapter forgets that calibration messages were on, and the restore switched them on only if the device's other channel was closed. `Backend::restore` now lets the backend set up such state again | 2026-11-13 |
 | X6 still acknowledging after the daemon was killed, shown as down by the next daemon | Nothing took the channels off the bus at attach. They are now reset first, as the classic PCAN-USB backend already did | 2026-11-13 |
 | Frames accepted and echoed as sent on an interface that was bus-off | Nothing recorded the bus-off state. The bus now refuses frames from the bus-off error frame until the interface is restarted or the controller reports error-active | 2026-11-13 |
-| One frame a second stamped up to a millisecond late by the X6, sometimes later than the frame after it | The calibration message's counter starts when the messages are switched on; frames are stamped by a clock that runs from power-up (4 s against 5667 s in one transfer). Both were fed to the clock estimate, so every calibration message threw away what had been learnt and the frames sharing its transfer were stamped by their arrival. Calibration messages are no longer used for the estimate. This also corrects the 2026-11-12 entry above: enabling them does not restart the clock that stamps frames | 2026-11-13 |
+| One frame a second stamped up to a millisecond late by the X6, sometimes later than the frame after it | The calibration message's counter starts when the messages are switched on; frames are stamped by a clock that runs from power-up (4 s against 5667 s in one transfer). Both were fed to the clock estimate, so every calibration message threw away what had been learned and the frames sharing its transfer were stamped by their arrival. Calibration messages are no longer used for the estimate. This also corrects the 2026-11-12 entry above: enabling them does not restart the clock that stamps frames | 2026-11-13 |
 | Sending stalled for 5–20 ms a few times in ten minutes, once for 143 ms, in both directions at once | The daemon's threads that take frames from clients and adapters were of ordinary (user-interactive) priority, and macOS holds such threads up now and then; its real-time threads were never late. First put down to waiting for USB transfers to be reported, wrongly: the stalls remained when that wait was gone. Those threads are now in the real-time class, which ended the stalls of 5 to 20 ms. A rarer pause of tens of milliseconds remains, see Open | 2026-11-13 |
 | Frames shown as sent, and STmin timed, from the hand-over to the adapter; the classic PCAN-USB's ISO-TP gaps as short as 4.37 ms at STmin 5 ms | Transmit confirmation: both backends ask the adapter to report each frame sent | 2026-11-13 (X6), 2026-11-13 (classic) |
 | Adapters' messages reached the daemon 3 to 18 ms late about every 40 seconds (up to 82 ms through a dock), both adapters together; now and then the bus paused with it (46 ms, 53 ms), and once the X6 overran and lost four frames | The USB library hands every adapter's transfers to the daemon from one thread of its own, unnamed and of ordinary priority, which macOS holds up now and then. The daemon puts that thread in the real-time class, finding it at first as the thread that appears when it begins to watch for adapters (2026-11-14) and, since the library's version 0.2 names it, by name; it says so at start-up if it finds none. Shown through the dock: 31 affected seconds in 12 minutes before, one after | 2026-11-14 |
 | ISO-TP frames closer together than STmin | STmin was timed from handing a frame to the adapter. The frame's time on the wire is now added | 2026-11-12 |
-| A flush, or any other request the daemon acknowledges, failed with "Resource temporarily unavailable" when the program had last received with a short timeout and a frame ahead of the request was waiting for room in an adapter (seen from Python with the Kvaser alone on the bus) | The socket's read timeout, set by the last receive, also cut the wait for an acknowledgement short. An acknowledgement is now waited for until it comes | With the Kvaser backend |
+| A flush, or any other request the daemon acknowledges, failed with "Resource temporarily unavailable" when the program had last received with a short timeout and a frame ahead of the request was waiting for room in an adapter (seen from Python with the Kvaser alone on the bus) | The socket's read timeout, set by the last receive, also cut the wait for an acknowledgment short. An acknowledgment is now waited for until it comes | With the Kvaser backend |
 | The X6's connectors changed interface names when it was plugged in again | Its three USB devices were attached in the order the system found them, which varies. They are now gathered and attached in the order of their ports on the X6's hub | 2026-11-14 |
 | A J1939 abort for a message whose socket closed never reached the bus when that socket was the last on its interface; the receiver waited for its timeout | The interface's stack ended with its last socket, before the frames it still had to send were handed over. It now ends once they are out | 2026-11-16 |
 | The Kvaser was not attached when it was plugged in with a web browser running: "could not open device for exclusive access", in two of three attempts | The browser opens a new USB device for a moment, and the daemon tried once to select the adapter's configuration. The Kvaser backend now tries again for up to five seconds while another program has the device | 2026-11-17 |
@@ -679,7 +712,7 @@ Needs the current wiring:
 - **Bus-off counters on the X6** read tx 127 in its bus-off report, where the classic PCAN-USB reads 248.
 - **Automatic bus-off recovery** (`restart-ms`) does not exist; recovery is down and up by hand.
 - **J1939 against a real ECU.** It has run against Linux's stack and tools (2026-11-16) but not against a device. Several messages at once have not been run against Linux either.
-- **Kept names with the adapters plugged in in another order.** The names are kept since 2026-11-15 and held over three daemon starts (see "Names, indices and the rest of the Linux behaviour"), but the adapters have not been unplugged and plugged in the other way round since, nor the classic PCAN-USB moved to another port.
+- **Kept names through a dock, and across sleep and wake.** Names as on Linux and kept names ran on 2026-12-01 with all three adapters on the computer's own ports (see "Interface names as on Linux, and kept names").
 - **Unplug during sleep, and sleep with an ISO-TP transfer in flight.**
 - **Mid-flood timestamp glitch on the X6.** Seen once on 2026-11-12: five frames in a back-to-back flood got the same timestamp. Probably the calibration message fault fixed on 2026-11-13 (see the bugs table); not seen again, but not reproduced on purpose either.
 - **Longer and harder runs.** The longest is 30 minutes at half bus load. Nothing has run for hours or at full load from both sides.
@@ -704,4 +737,4 @@ Needs other hardware or work first:
 - **The wait for a Kvaser that another program holds has not been seen to act against a web browser**, only against a second daemon.
 - **Delivery latency under the launch agent** read 85 to 100 µs in the median on a virtual interface on 2026-11-17, against 33 to 69 µs from a daemon started by hand within the same hour. Not looked into.
 
-Never tested at all: bus load near 100 % from several nodes, error frames caused by a real fault (short, wrong bitrate on one node), more than two nodes, remote adapters on a hub under USB contention.
+Never tested at all: bus load near 100% from several nodes, error frames caused by a real fault (short, wrong bitrate on one node), more than two nodes, remote adapters on a hub under USB contention.

@@ -124,7 +124,7 @@ fn main() -> ExitCode {
         sniffer.quiet();
     }
     sniffer.wide = opts.has('e');
-    sniffer.colour = opts.has('c');
+    sniffer.color = opts.has('c');
     if opts.has('b') {
         sniffer.view = View::Binary;
     }

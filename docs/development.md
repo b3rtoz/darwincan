@@ -42,7 +42,7 @@ cargo test -p darwincand --test python_api
 | `crates/darwincan-isotp` | The ISO 15765-2 state machine, with no I/O and no clock |
 | `crates/darwincan-j1939` | The SAE J1939 stack for one interface, with no I/O and no clock |
 | `crates/darwincan` | The client library: `RawSocket`, `IsoTpSocket`, `BcmSocket`, `J1939Socket`, `Control`. `ffi.rs` is the C API, which is declared in `include/*.h`. `c/` holds the C examples and the self-test, and `examples/` holds the Rust examples |
-| `crates/darwincan-utils` | `candump`, `cansend`, `cangen`, `canplayer`, `cansniffer`, `isotpsend`, `isotprecv`, `isotpdump`, `canctl`, and the J1939 tools `j1939acd`, `j1939spy`, `j1939cat`, `j1939sr`, `testj1939`. The address claiming of `j1939acd` (`acd.rs`) does no I/O and reads no clock |
+| `crates/darwincan-utils` | `candump`, `cansend`, `cangen`, `canplayer`, `cansniffer`, `isotpsend`, `isotprecv`, `isotpdump`, `canctl`, and the J1939 tools `j1939acd`, `j1939spy`, `j1939cat`, `j1939sr`, `testj1939`. The address claiming of `j1939acd` (`acd.rs`) does no I/O and reads no clock. What `canctl` lists is in `link.rs`, so that the daemon's tests can check it |
 | `crates/darwincand` | The daemon: `bus.rs` (an interface and its fan-out), `session.rs` (one client connection), `bcm.rs` (broadcast manager jobs), `j1939.rs` (one J1939 stack per interface), `budget.rs` (how much message data is held for clients), `large_alloc.rs` (the daemon's allocator), `backends/` (hardware drivers, `timesync.rs`), `bittiming.rs`, `names.rs`, `launchd.rs`, `priority.rs` |
 | `python/` | The Python package: `_lib.py` (the C declarations, written with ctypes), `bus.py` (the python-can interface and cyclic tasks), `isotp.py`, `j1939.py`, `tests/` |
 | `docs/` | The guides. `docs/notes/` holds the dated hardware log and the decision log |
@@ -58,7 +58,7 @@ The tests are in these places:
 
 ## Rules that are easy to break
 
-**Licence boundary.** Hardware backends are derived from GPL-2.0-only Linux kernel drivers, so they live only in `darwincand`. Never move or copy backend code into the permissively licensed crates, and never make those crates depend on `darwincand` (a dev-dependency in the other direction is fine). A file derived from kernel sources carries `SPDX-License-Identifier: GPL-2.0-only` and names the original file and its copyright holders. Code for the permissive crates must not be taken from GPL sources: the J1939 stack is written from the standards, never from Linux's `net/can/j1939`; the tools are written from can-utils' behaviour, never from its source; and the Python bus follows the behaviour of python-can's `socketcan` interface without copying it.
+**License boundary.** Hardware backends are derived from GPL-2.0-only Linux kernel drivers, so they live only in `darwincand`. Never move or copy backend code into the permissively licensed crates, and never make those crates depend on `darwincand` (a dev-dependency in the other direction is fine). A file derived from kernel sources carries `SPDX-License-Identifier: GPL-2.0-only` and names the original file and its copyright holders. Code for the permissive crates must not be taken from GPL sources: the J1939 stack is written from the standards, never from Linux's `net/can/j1939`; the tools are written from can-utils' behavior, never from its source; and the Python bus follows the behavior of python-can's `socketcan` interface without copying it.
 
 **Dependencies.** The permissive crates have no third-party dependencies. Keep it that way unless there is a strong reason. The daemon uses `nusb` for USB.
 
@@ -82,14 +82,14 @@ The tests are in these places:
 
 1. Put it in `crates/darwincand/src/backends/<name>/`. Keep the protocol's encoding and decoding as pure functions in `proto.rs`, with unit tests built from the reference driver's structures.
 2. Implement `darwincand::Backend` for a channel: `start`, `stop`, `transmit`, and `confirms_transmission` if the adapter reports each frame it sent. Deliver received frames and those reports through the `InterfaceHandle`, converting the adapter's timestamps with `backends::timesync::TimeSync`.
-3. Give each channel an identity with `backends::identity`, so that it keeps its interface name.
+3. Give each channel an identity with `backends::identity`, so that a name set for it can be kept.
 4. Register the USB ids in `backends/mod.rs` (`try_attach`).
 5. Refuse what the adapter cannot do (listen-only, CAN FD, a bitrate) with a message.
 6. Test it on the adapter (see below), record the run, and add the adapter to [hardware.md](hardware.md) with its real status.
 
 `backends/peak_fd` is the model to follow. `backends/kvaser_hydra` is the one to follow for an adapter that answers requests on the same endpoint its frames arrive on.
 
-The following points were learnt the hard way:
+The following points were learned the hard way:
 
 - macOS leaves a device whose USB *device* class is vendor-specific without a configuration. Select one before claiming the interface.
 - Take the adapter off the bus when attaching it, because a daemon that was killed leaves it running.
@@ -131,7 +131,7 @@ Each of the following pitfalls has cost time:
 - **A wrong bitrate or a missing node does not cause bus-off** on a two-node bus; the sender goes no further than error-passive. Bus-off needs a real fault: CAN-H bridged to CAN-L for a second or two while both ends send.
 - **A sender that never wins arbitration looks like a dead bus.** One end flooding a lower identifier without pause starves the other, whose sends are then refused as "transmit buffer is full". Space the frames when testing both directions at once.
 - **Settings persist across down and up**, as on Linux. After `listen-only on`, you must give `listen-only off` before the interface transmits again.
-- **An error state is reported once, when it changes.** A `candump -e` that is started afterwards shows nothing.
+- **An error state is reported once, when it changes.** A `candump -e` that is started afterward shows nothing.
 - **A listen-only receiver sees the sender's retries** as an endless stream of frames, so give `candump` a frame count (`-n`).
 - **`candump` on several interfaces ends when one of them is removed.**
 - **macOS has no `timeout` command.** Use `perl -e 'alarm 40; exec @ARGV' <command>` to bound a tool that waits.

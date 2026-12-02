@@ -22,7 +22,7 @@ For anything larger than a fix, open an issue first so that the approach can be 
 A pull request should:
 
 - pass `cargo test`, `cargo clippy --all-targets` without warnings, and `cargo fmt --check`;
-- come with tests: a unit test for protocol or encoding work, and an end-to-end test in `crates/darwincand/tests` for behaviour that a client can see;
+- come with tests: a unit test for protocol or encoding work, and an end-to-end test in `crates/darwincand/tests` for behavior that a client can see;
 - update the documentation it makes out of date (the table at the end of [docs/development.md](docs/development.md#documentation) says which);
 - say what was tested and how and, for hardware work, on which adapter. "Untested on hardware" is an acceptable and useful thing to say.
 
@@ -30,16 +30,16 @@ A pull request should:
 
 ## Licensing of contributions
 
-The project has two licences, and which one applies depends on where a change goes:
+The project has two licenses, and which one applies depends on where a change goes:
 
-| Where | Licence |
+| Where | License |
 |---|---|
 | `crates/darwincand` (the daemon and its hardware backends) | GPL-2.0-only |
 | Everything else: `darwincan`, `darwincan-core`, `darwincan-isotp`, `darwincan-j1939`, `darwincan-utils`, `python/` | MIT OR Apache-2.0 |
 
-By contributing you agree that your contribution is licensed under the licence of the part it changes. Every source file says which licence applies to it in an `SPDX-License-Identifier` line at its top. Every file of the daemon is marked `GPL-2.0-only`, and every other source file `MIT OR Apache-2.0`.
+By contributing you agree that your contribution is licensed under the license of the part it changes. Every source file says which license applies to it in an `SPDX-License-Identifier` line at its top. Every file of the daemon is marked `GPL-2.0-only`, and every other source file `MIT OR Apache-2.0`.
 
 Two rules follow from this split, and a pull request that breaks either cannot be merged:
 
 - **Code derived from GPL sources goes only into `darwincand`.** A hardware backend written from a Linux kernel driver carries `SPDX-License-Identifier: GPL-2.0-only` and names the original file and its copyright holders.
-- **Nothing in the permissively licensed parts may be copied or derived from GPL or LGPL code.** That includes the Linux kernel's CAN protocols, can-utils and python-can. Write from standards, header definitions and documented behaviour.
+- **Nothing in the permissively licensed parts may be copied or derived from GPL or LGPL code.** That includes the Linux kernel's CAN protocols, can-utils and python-can. Write from standards, header definitions and documented behavior.

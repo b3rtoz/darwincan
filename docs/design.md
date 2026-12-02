@@ -2,7 +2,7 @@
 
 This page describes how darwinCAN is built and why. Read it before changing the daemon, and when you need to know exactly what a timestamp or a "sent" report means.
 
-The decisions summarised here were made one at a time. The dated record, which includes what was tried and dropped, is in [notes/decisions.md](notes/decisions.md).
+The decisions summarized here were made one at a time. The dated record, which includes what was tried and dropped, is in [notes/decisions.md](notes/decisions.md).
 
 ## The problem
 
@@ -19,7 +19,7 @@ darwinCAN is not the Linux interface. There is no `AF_CAN` socket family, the in
 
 ## Parts
 
-| Crate | Licence | Role |
+| Crate | License | Role |
 |---|---|---|
 | `darwincan-core` | MIT OR Apache-2.0 | Frames, filters, bus settings, and the wire protocol between daemon and clients |
 | `darwincan-isotp` | MIT OR Apache-2.0 | ISO 15765-2 as a state machine, with no I/O and no clock |
@@ -29,9 +29,9 @@ darwinCAN is not the Linux interface. There is no `AF_CAN` socket family, the in
 | `darwincand` | GPL-2.0-only | The daemon: interfaces, fan-out, sessions, protocol timing, hardware backends |
 | `python/` | MIT OR Apache-2.0 | The Python package, which is built on the C library |
 
-### Why two licences
+### Why two licenses
 
-The hardware backends are derived from the Linux kernel's CAN drivers, which are GPL-2.0, so the daemon is GPL-2.0-only. Everything a program links against is permissively licensed, and a program talks to the daemon over a socket and does not link to it. An application built on darwinCAN is therefore free to use any licence.
+The hardware backends are derived from the Linux kernel's CAN drivers, which are GPL-2.0, so the daemon is GPL-2.0-only. Everything a program links against is permissively licensed, and a program talks to the daemon over a socket and does not link to it. An application built on darwinCAN is therefore free to use any license.
 
 This boundary is kept strictly: backend code lives only in `darwincand`, and the permissive crates never depend on it. The J1939 stack is written from the SAE standards and not from the kernel's implementation, so that it can live in a permissive crate.
 
@@ -126,18 +126,18 @@ A backend implements `darwincand::Backend` for one channel: `start` (which takes
 Around the backends, the daemon provides the following:
 
 - **Hotplug.** Supported adapters are attached when plugged in and removed when unplugged, and clients are told at once.
-- **Names that last.** A backend gives each channel an identity made of the adapter's model, its serial number and the channel number. For an adapter that has no serial number of its own, the USB port it is plugged into takes the serial number's place. The interface name is kept under that identity in `~/Library/Application Support/darwincan/interfaces`.
+- **Names as on Linux, and names that last.** A hardware interface is called the first `can<N>` that is free when its adapter is found, and nothing is kept of that: the same adapter can have another number next time, as on Linux. A name set by hand (`canctl link set can0 name chassis`) is kept, as a udev rule would keep it on Linux, and is held while the adapter is away, so that nothing else gets it. It is kept under the channel's identity, which a backend makes of the adapter's model, its serial number and the channel number. For an adapter that has no serial number of its own, the USB port it is plugged into takes the serial number's place, and a name kept for it is that port's. The kept names are in `~/Library/Application Support/darwincan/interfaces`.
 - **Sleep.** Adapters lose their settings when the Mac sleeps. The daemon notices a wake and restores every interface that was up.
 - **A clean start.** An adapter is taken off the bus when it is attached, in case a daemon that was killed left it running.
 - **Bus-off.** An interface that has gone bus-off refuses frames until it is taken down and brought up again; the controller is not restarted behind the user's back.
 
-An option that cannot be honoured is refused with a message. When listen-only is asked for on an adapter that has no listen-only mode, the adapter is not started in some other mode instead, because the difference is whether it puts anything on the bus.
+An option that cannot be honored is refused with a message. When listen-only is asked for on an adapter that has no listen-only mode, the adapter is not started in some other mode instead, because the difference is whether it puts anything on the bus.
 
 ## Compatibility with Linux
 
 - `can_id` flag bits, CAN FD flags, filter matching and error frame classes follow `<linux/can.h>` and `<linux/can/error.h>` exactly.
 - The C API uses the Linux structs and constants with their names and layouts, and its own `dcan_*` functions in place of the socket calls. There is deliberately no shim that would let Linux source compile unchanged: the calls differ enough that pretending otherwise would hide real differences.
 - The broadcast manager follows `CAN_BCM` operation by operation and flag by flag; J1939 follows `CAN_J1939`'s socket model, with notices in place of Linux's socket error queue.
-- The tools take the command lines of can-utils and `ip link` and print the same output. They are written from the tools' documented behaviour, not copied from their source.
+- The tools take the command lines of can-utils and `ip link` and print the same output. They are written from the tools' documented behavior, not copied from their source.
 
-The C guide lists the places where behaviour differs from Linux: see [c-api.md](c-api.md#where-it-behaves-differently).
+The C guide lists the places where behavior differs from Linux: see [c-api.md](c-api.md#where-it-behaves-differently).

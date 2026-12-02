@@ -412,8 +412,11 @@ pub(crate) fn run(shared: Arc<Shared>, stream: UnixStream) {
                 Err(e @ AddInterfaceError::InvalidName) => {
                     error(ErrorCode::InvalidRequest, e.to_string())
                 }
-                Err(e @ (AddInterfaceError::AlreadyExists | AddInterfaceError::Reserved)) => {
+                Err(e @ AddInterfaceError::AlreadyExists) => {
                     error(ErrorCode::AlreadyExists, e.to_string())
+                }
+                Err(AddInterfaceError::Reserved) => {
+                    error(ErrorCode::AlreadyExists, kept_for_another(&shared, &name))
                 }
             }),
             (Mode::Control, Message::IfaceUp { name, config }) => Some(match shared.bus(&name) {
@@ -458,13 +461,39 @@ pub(crate) fn run(shared: Arc<Shared>, stream: UnixStream) {
                     ),
                     Err(RenameError::Reserved) => error(
                         ErrorCode::AlreadyExists,
-                        format!("{new_name} is kept for an adapter that is not plugged in"),
+                        kept_for_another(&shared, &new_name),
                     ),
                     Err(RenameError::Up) => error(
                         ErrorCode::Busy,
                         format!("{name} is up; take it down before changing its name"),
                     ),
+                    Err(RenameError::NotSaved(why)) => error(
+                        ErrorCode::Other,
+                        format!(
+                            "the interface is called {new_name} now, but the name could not \
+                             be saved ({why}): it is not kept once the daemon stops"
+                        ),
+                    ),
                 })
+            }
+            (Mode::Control, Message::IfaceForget { name }) => {
+                Some(match shared.forget_name(&name) {
+                    Ok(true) => Message::Ok,
+                    Ok(false) => error(
+                        ErrorCode::InvalidRequest,
+                        format!("{name} is not a name that is kept for an adapter"),
+                    ),
+                    Err(why) => error(
+                        ErrorCode::Other,
+                        format!(
+                            "{name} is no longer kept for now, but that could not be \
+                             saved ({why}): it is kept again once the daemon restarts"
+                        ),
+                    ),
+                })
+            }
+            (Mode::Control, Message::ListKeptNames) => {
+                Some(Message::KeptNames(shared.kept_names()))
             }
             (Mode::Control, Message::DelVcan { name }) => Some({
                 let mut buses = shared.buses.write().unwrap();
@@ -783,6 +812,17 @@ fn transmit_error(e: &io::Error) -> Message {
         _ => ErrorCode::TransmitFailed,
     };
     error(code, e.to_string())
+}
+
+/// Why a name cannot be given: it is kept for an adapter, and how it is
+/// freed.
+fn kept_for_another(shared: &Shared, name: &str) -> String {
+    match shared.kept_for(name) {
+        Some(adapter) => {
+            format!("{name} is kept for {adapter}; 'canctl link forget {name}' frees it")
+        }
+        None => format!("{name} is kept for another adapter"),
+    }
 }
 
 fn no_such_interface(ifname: &str) -> Message {

@@ -74,9 +74,9 @@ static ANCHOR: OnceLock<Anchor> = OnceLock::new();
 ///
 /// The wall clock is sampled once at startup and advanced with a monotonic
 /// clock from then on, so timestamps read as real time but never jump or run
-/// backwards when the system clock is adjusted. The monotonic clock keeps
+/// backward when the system clock is adjusted. The monotonic clock keeps
 /// counting while the computer sleeps, so they still read as real time
-/// afterwards.
+/// afterward.
 pub fn now_ns() -> u64 {
     let a = ANCHOR.get_or_init(|| Anchor {
         continuous_ns: raw::continuous_ns(),

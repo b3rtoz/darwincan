@@ -225,7 +225,7 @@ for interface in control.interfaces()? {
 control.down("can0")?;
 ```
 
-`Control` does what `canctl` does: it lists interfaces, configures them, brings them up and takes them down, renames them, and adds and removes virtual interfaces. `BusConfig` also has the sample points and `listen_only`.
+`Control` does what `canctl` does: it lists interfaces, configures them, brings them up and takes them down, renames them, lists and forgets the names that are kept for adapters (`kept_names`, `forget`), and adds and removes virtual interfaces. `BusConfig` also has the sample points and `listen_only`.
 
 An interface is shared. Before reconfiguring one that is up, consider that another program may be using it at its current bitrate.
 
@@ -264,5 +264,5 @@ Keep the socket path short: macOS limits Unix socket paths to about 100 bytes. O
 
 - **Your users need the daemon.** They build and install it with `make install` and `darwincand install` (see [tools.md](tools.md#the-daemon)); there is no packaged installer yet.
 - **Ship or pin matching versions.** The library your program was built with and the daemon it connects to must come from the same build.
-- **Licensing.** The library you link (Rust crate, C library, Python package) is MIT OR Apache-2.0, so your application may use any licence. The daemon is GPL-2.0-only; your program talks to it over a socket and does not link against it. If you distribute the daemon itself, the GPL applies to that.
+- **Licensing.** The library you link (Rust crate, C library, Python package) is MIT OR Apache-2.0, so your application may use any license. The daemon is GPL-2.0-only; your program talks to it over a socket and does not link against it. If you distribute the daemon itself, the GPL applies to that.
 - **Supported adapters** and their limits are listed in [hardware.md](hardware.md). Check there before promising a feature on a particular adapter: not every adapter has a listen-only mode or supports CAN FD.

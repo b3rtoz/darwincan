@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use darwincan::bcm::{flag, op};
 use darwincan::{
     err, BcmMessage, BcmSocket, BusConfig, Control, Error, ErrorCode, Filter, Frame, Id,
-    IsoTpEvent, IsoTpFailure, IsoTpParams, IsoTpSocket, RawSocket,
+    IsoTpEvent, IsoTpFailure, IsoTpParams, IsoTpSocket, KeptName, RawSocket,
 };
 use darwincand::{Backend, Daemon};
 
@@ -681,7 +681,7 @@ fn options_take_effect_before_the_setter_returns() {
     let b = Arc::new(raw(&path));
 
     // One thread sits in recv the whole time; it must not swallow the
-    // acknowledgements another thread is waiting for.
+    // acknowledgments another thread is waiting for.
     let receiver = {
         let b = b.clone();
         thread::spawn(move || {
@@ -1462,7 +1462,7 @@ fn start_keeping_names(names: &Path) -> (Daemon, SockPath, Control) {
 }
 
 #[test]
-fn an_adapter_keeps_its_name_from_one_daemon_to_the_next() {
+fn a_chosen_name_is_kept_from_one_daemon_to_the_next() {
     let dir = PathBuf::from(format!("/tmp/darwincan-test-{}-names", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let names = dir.join("interfaces");
@@ -1483,6 +1483,9 @@ fn an_adapter_keeps_its_name_from_one_daemon_to_the_next() {
         let a = daemon.add_can_interface("adapter A", mock());
         let b = daemon.add_can_interface("adapter B", mock());
         assert_eq!((a.name(), b.name()), ("can0".into(), "can1".into()));
+        // Nothing is kept of names nobody chose.
+        assert_eq!(ctl.kept_names().unwrap(), []);
+        assert!(!names.exists());
 
         // Renamed, as with ip link: only while down, to a name that is
         // free, and with its sockets left open.
@@ -1525,26 +1528,40 @@ fn an_adapter_keeps_its_name_from_one_daemon_to_the_next() {
         // The name it had is free again, for a virtual interface too.
         ctl.add_vcan("can1").unwrap();
         ctl.del_vcan("can1").unwrap();
+        assert_eq!(
+            ctl.kept_names().unwrap(),
+            [KeptName {
+                name: "chassis".into(),
+                adapter: "adapter B".into(),
+                by_port: false,
+                attached: true,
+            }]
+        );
     }
 
-    // Another run finds the adapters in the other order, and a new one
-    // first of all.
+    // Another run finds a new adapter first: it gets the first number,
+    // since nothing was kept for adapter A.
     let (daemon, _path, ctl) = start_keeping_names(&names);
     let c = daemon.add_can_interface("adapter C", mock());
-    // A name kept for an adapter that is away is not given to another
-    // adapter, nor to a virtual interface, nor by renaming.
-    assert_eq!(c.name(), "can1");
-    assert!(matches!(
-        ctl.add_vcan("chassis"),
-        Err(Error::Daemon {
-            code: ErrorCode::AlreadyExists,
-            ..
-        })
-    ));
-    assert!(ctl.rename("can1", "can0").is_err());
+    assert_eq!(c.name(), "can0");
+    // A name kept for an adapter that is away is not given to a virtual
+    // interface, nor by renaming, and the refusal says how it is freed.
+    assert!(!ctl.kept_names().unwrap()[0].attached);
+    for refused in [ctl.add_vcan("chassis"), ctl.rename("can0", "chassis")] {
+        match refused {
+            Err(Error::Daemon {
+                code: ErrorCode::AlreadyExists,
+                message,
+            }) => {
+                assert!(message.contains("adapter B"), "{message}");
+                assert!(message.contains("canctl link forget chassis"), "{message}");
+            }
+            other => panic!("unexpected result {other:?}"),
+        }
+    }
     let b = daemon.add_can_interface("adapter B", mock());
     let a = daemon.add_can_interface("adapter A", mock());
-    assert_eq!((a.name(), b.name()), ("can0".into(), "chassis".into()));
+    assert_eq!((a.name(), b.name()), ("can1".into(), "chassis".into()));
 
     // A virtual interface can be renamed too; nothing is kept for it.
     ctl.rename("vcan0", "bench").unwrap();
@@ -1554,9 +1571,194 @@ fn an_adapter_keeps_its_name_from_one_daemon_to_the_next() {
 
     let kept = std::fs::read_to_string(&names).unwrap();
     assert!(kept.contains("chassis = adapter B"), "{kept}");
-    assert!(kept.contains("can0 = adapter A"), "{kept}");
-    assert!(kept.contains("can1 = adapter C"), "{kept}");
+    assert!(!kept.contains("adapter A"), "{kept}");
+    assert!(!kept.contains("adapter C"), "{kept}");
     assert!(!kept.contains("bench"), "{kept}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_number_is_kept_when_asked_for_and_freed_when_forgotten() {
+    let dir = PathBuf::from(format!("/tmp/darwincan-test-{}-pin", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let names = dir.join("interfaces");
+    // An adapter without a serial number is known by its port.
+    let classic = "PCAN-USB at USB 00 port 1.4.2.1";
+
+    {
+        let (daemon, _path, ctl) = start_keeping_names(&names);
+        let a = daemon.add_can_interface(classic, mock());
+        assert_eq!(a.name(), "can0");
+        // Its own name again keeps it, up or down.
+        ctl.up("can0", &BusConfig::new(500_000)).unwrap();
+        ctl.rename("can0", "can0").unwrap();
+        assert_eq!(
+            ctl.kept_names().unwrap(),
+            [KeptName {
+                name: "can0".into(),
+                adapter: classic.into(),
+                by_port: true,
+                attached: true,
+            }]
+        );
+    }
+
+    let (daemon, _path, ctl) = start_keeping_names(&names);
+    // With that adapter away, others start at can1, as many as come.
+    let x = daemon.add_can_interface("adapter X channel 1", mock());
+    let y = daemon.add_can_interface("adapter X channel 2", mock());
+    assert_eq!((x.name(), y.name()), ("can1".into(), "can2".into()));
+    assert!(ctl.rename("can1", "can0").is_err());
+    assert!(matches!(
+        ctl.forget("can1"),
+        Err(Error::Daemon {
+            code: ErrorCode::InvalidRequest,
+            ..
+        })
+    ));
+
+    // Forgotten, the name is anyone's, while the daemon runs.
+    ctl.forget("can0").unwrap();
+    assert_eq!(ctl.kept_names().unwrap(), []);
+    ctl.rename("can1", "can0").unwrap();
+    let z = daemon.add_can_interface(classic, mock());
+    assert_eq!(z.name(), "can1");
+
+    // Forgetting the name of an interface that is there leaves it its
+    // name for now.
+    ctl.forget("can0").unwrap();
+    assert_eq!(x.name(), "can0");
+    assert!(ctl.interfaces().unwrap().iter().any(|i| i.name == "can0"));
+    let kept = std::fs::read_to_string(&names).unwrap();
+    assert!(
+        !kept.contains("adapter X") && !kept.contains("PCAN-USB"),
+        "{kept}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn canctl_shows_kept_names_and_warns_of_a_name_kept_for_a_port() {
+    use darwincan_utils::link::{listing, port_warning_for};
+
+    let dir = PathBuf::from(format!("/tmp/darwincan-test-{}-show", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let names = dir.join("interfaces");
+    let classic = "PCAN-USB at USB 00 port 1.4.2.1";
+    let lines = |ctl: &Control| listing(ctl, None).unwrap().unwrap();
+
+    {
+        let (daemon, _path, ctl) = start_keeping_names(&names);
+        let _a = daemon.add_can_interface(classic, mock());
+        let _b = daemon.add_can_interface("adapter X serial 0000002A", mock());
+        assert_eq!(
+            lines(&ctl),
+            [
+                "can0     mock       down  [Mock adapter]",
+                "can1     mock       down  [Mock adapter]",
+                "vcan0    virtual    up"
+            ]
+        );
+        // A name for the adapter with a serial number needs no warning;
+        // one for the adapter known by its port does.
+        ctl.rename("can1", "chassis").unwrap();
+        assert_eq!(port_warning_for(&ctl, "chassis").unwrap(), None);
+        ctl.rename("can0", "can0").unwrap();
+        let warning = port_warning_for(&ctl, "can0").unwrap().unwrap();
+        assert!(warning.contains(classic), "{warning}");
+        assert!(warning.contains("USB port"), "{warning}");
+        assert_eq!(
+            lines(&ctl),
+            [
+                "can0     mock       down  [Mock adapter]  (name kept for this USB port)",
+                "chassis  mock       down  [Mock adapter]  (name kept)",
+                "vcan0    virtual    up"
+            ]
+        );
+        assert_eq!(
+            listing(&ctl, Some("chassis")).unwrap().unwrap(),
+            ["chassis  mock       down  [Mock adapter]  (name kept)"]
+        );
+        assert_eq!(listing(&ctl, Some("nosuch0")).unwrap(), None);
+    }
+
+    // With the adapters away their names are listed after the interfaces,
+    // and one alone is not an interface.
+    let (_daemon, _path, ctl) = start_keeping_names(&names);
+    assert_eq!(
+        lines(&ctl),
+        [
+            "vcan0    virtual    up".to_string(),
+            "chassis  kept       not plugged in  [adapter X serial 0000002A]".to_string(),
+            format!("can0     kept       not plugged in  [{classic}]"),
+        ]
+    );
+    assert_eq!(listing(&ctl, Some("chassis")).unwrap(), None);
+    assert_eq!(port_warning_for(&ctl, "can0").unwrap(), None);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_name_that_cannot_be_saved_is_reported() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = PathBuf::from(format!("/tmp/darwincan-test-{}-ro", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let names = dir.join("interfaces");
+    let (daemon, _path, ctl) = start_keeping_names(&names);
+    let a = daemon.add_can_interface("adapter A", mock());
+    ctl.rename("can0", "chassis").unwrap();
+
+    // The folder can no longer be written to.
+    let locked = |on: bool| {
+        let mode = if on { 0o500 } else { 0o700 };
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    locked(true);
+    let not_saved = |result: darwincan::Result<()>| match result {
+        Err(Error::Daemon {
+            code: ErrorCode::Other,
+            message,
+        }) => assert!(message.contains("could not be"), "{message}"),
+        other => panic!("unexpected result {other:?}"),
+    };
+    // The interface has its new name all the same, and says what it kept.
+    not_saved(ctl.rename("chassis", "body"));
+    assert_eq!(a.name(), "body");
+    // Keeping what is kept already writes nothing, so nothing fails.
+    ctl.rename("body", "body").unwrap();
+    not_saved(ctl.forget("body"));
+    assert_eq!(ctl.kept_names().unwrap(), []);
+    locked(false);
+
+    // The file still says what it said when it could last be written.
+    let kept = std::fs::read_to_string(&names).unwrap();
+    assert!(kept.contains("chassis = adapter A"), "{kept}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_virtual_interface_gives_way_to_a_kept_name() {
+    let dir = PathBuf::from(format!("/tmp/darwincan-test-{}-vcan", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let names = dir.join("interfaces");
+    {
+        let (daemon, _path, ctl) = start_keeping_names(&names);
+        let _a = daemon.add_can_interface("adapter A", mock());
+        ctl.del_vcan("vcan0").unwrap();
+        ctl.rename("can0", "vcan0").unwrap();
+    }
+    // The next daemon is told why it cannot make its vcan0, and by whom
+    // the name is kept, so that it can start without it.
+    let daemon = Daemon::new();
+    daemon.keep_names_in(&names);
+    assert_eq!(
+        daemon.add_vcan("vcan0"),
+        Err(darwincand::AddInterfaceError::Reserved)
+    );
+    assert_eq!(daemon.kept_for("vcan0").as_deref(), Some("adapter A"));
+    assert_eq!(daemon.kept_for("vcan1"), None);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1581,7 +1783,7 @@ impl Backend for Slow {
 }
 
 #[test]
-fn a_read_timeout_does_not_cut_an_acknowledgement_short() {
+fn a_read_timeout_does_not_cut_an_acknowledgment_short() {
     let (daemon, path) = start();
     let took = Duration::from_millis(150);
     let handle = daemon.add_can_interface("a slow adapter", Box::new(Slow(took)));

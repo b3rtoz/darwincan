@@ -158,16 +158,60 @@ pub(crate) fn identity(
     info: &DeviceInfo,
     channel: Option<usize>,
 ) -> String {
-    let adapter = if serial == 0 || serial == u32::MAX {
-        let ports: Vec<String> = info.port_chain().iter().map(u8::to_string).collect();
-        format!("{model} at USB {} port {}", info.bus_id(), ports.join("."))
-    } else {
-        format!("{model} serial {serial:08X}")
+    let place = (serial == 0 || serial == u32::MAX).then(|| (info.bus_id(), info.port_chain()));
+    identity_text(model, serial, place, channel)
+}
+
+/// The words of an identity: by serial number, or by `place` (the USB
+/// bus and the ports leading to the adapter) for one that has none.
+fn identity_text(
+    model: &str,
+    serial: u32,
+    place: Option<(&str, &[u8])>,
+    channel: Option<usize>,
+) -> String {
+    let adapter = match place {
+        Some((bus, ports)) => {
+            // A device with no ports above it is written as on port 0,
+            // so that the identity does not end in a space, which the
+            // names file would not give back.
+            let ports: Vec<String> = match ports {
+                [] => vec!["0".to_string()],
+                ports => ports.iter().map(u8::to_string).collect(),
+            };
+            format!("{model}{AT_USB}{bus}{PORT}{}", ports.join("."))
+        }
+        None => format!("{model} serial {serial:08X}"),
     };
     match channel {
-        Some(n) => format!("{adapter} channel {n}"),
+        Some(n) => format!("{adapter}{CHANNEL}{n}"),
         None => adapter,
     }
+}
+
+/// The words between the parts of an identity.
+const AT_USB: &str = " at USB ";
+const PORT: &str = " port ";
+const CHANNEL: &str = " channel ";
+
+/// Whether an identity says where an adapter is plugged in and not which
+/// adapter it is: a name kept under it is the port's. It has to end as
+/// such an identity does (a bus, the ports, and perhaps a channel); the
+/// words turning up in the name of a model do not make it one.
+pub(crate) fn is_by_port(identity: &str) -> bool {
+    let Some((_, place)) = identity.rsplit_once(AT_USB) else {
+        return false;
+    };
+    let Some((bus, ports)) = place.split_once(PORT) else {
+        return false;
+    };
+    let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let ports = match ports.split_once(CHANNEL) {
+        Some((ports, channel)) if number(channel) => ports,
+        Some(_) => return false,
+        None => ports,
+    };
+    !bus.is_empty() && !bus.contains(' ') && ports.split('.').all(number)
 }
 
 /// Attach the right driver to a USB device, if we have one for it.
@@ -313,7 +357,40 @@ pub fn start_hotplug(daemon: Daemon) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::hub;
+    use super::{hub, identity_text, is_by_port};
+
+    #[test]
+    fn an_identity_says_whether_it_is_the_ports() {
+        let by_port = identity_text("PCAN-USB", u32::MAX, Some(("00", &[1, 4, 2, 1])), None);
+        assert_eq!(by_port, "PCAN-USB at USB 00 port 1.4.2.1");
+        assert!(is_by_port(&by_port));
+        assert!(is_by_port(&identity_text(
+            "M",
+            0,
+            Some(("02", &[1])),
+            Some(3)
+        )));
+        // A device with no ports above it is still at a place.
+        let root = identity_text("M", 0, Some(("02", &[])), None);
+        assert_eq!(root, "M at USB 02 port 0");
+        assert!(is_by_port(&root));
+
+        let by_serial = identity_text("PCAN-USB X6", 0x2A, None, Some(1));
+        assert_eq!(by_serial, "PCAN-USB X6 serial 0000002A channel 1");
+        assert!(!is_by_port(&by_serial));
+        // A model whose name has the words in it is not by its port.
+        let odd = identity_text("X at USB Y", 0x2A, None, Some(1));
+        assert!(!is_by_port(&odd));
+        assert!(!is_by_port(&identity_text(
+            "X at USB 1 port 2",
+            0x2A,
+            None,
+            None
+        )));
+        assert!(!is_by_port("adapter A"));
+        assert!(!is_by_port("M at USB 00 port 1.x"));
+        assert!(!is_by_port("M at USB 00 port 1 channel one"));
+    }
 
     #[test]
     fn devices_side_by_side_share_a_hub() {

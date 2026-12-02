@@ -57,7 +57,7 @@ pub(crate) struct Bus {
     backend: Option<Box<dyn Backend>>,
     sinks: RwLock<Vec<Arc<dyn Sink>>>,
     /// Hardware only: the configuration in use while on the bus, kept
-    /// after going off it for the next start. Also serialises start/stop.
+    /// after going off it for the next start. Also serializes start/stop.
     config: Mutex<Option<BusConfig>>,
     /// Whether the interface is on the bus.
     up: AtomicBool,
@@ -283,7 +283,7 @@ impl Bus {
         let Some(backend) = &self.backend else {
             return Ok(());
         };
-        let _serialise = self.config.lock().unwrap();
+        let _serialize = self.config.lock().unwrap();
         if self.is_up() {
             self.up.store(false, Ordering::Release);
             self.announce();

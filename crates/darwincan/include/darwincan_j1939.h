@@ -156,7 +156,7 @@ int dcan_j1939_connect(dcan_j1939 *sock, const struct dcan_j1939_addr *addr);
  * broadcast from a socket without dcan_j1939_set_broadcast,
  * DCAN_ERROR_TOO_BIG, and DCAN_ERROR_INVALID_REQUEST for a socket bound
  * to nothing, no destination, or a pgn that is not one. How a long
- * message fares afterwards is told in notices. */
+ * message fares afterward is told in notices. */
 int dcan_j1939_send(dcan_j1939 *sock, const uint8_t *data, size_t len);
 int dcan_j1939_sendto(dcan_j1939 *sock, const uint8_t *data, size_t len,
 		      const struct dcan_j1939_addr *dst);

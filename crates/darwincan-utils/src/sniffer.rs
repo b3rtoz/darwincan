@@ -76,7 +76,7 @@ pub struct Sniffer {
     slots: BTreeMap<Key, Slot>,
     rules: Vec<Rule>,
     pub view: View,
-    pub colour: bool,
+    pub color: bool,
     pub ascii: bool,
     /// The wide identifier column: fixed with `-e`, or once a 29-bit
     /// identifier has been seen.
@@ -101,7 +101,7 @@ impl Sniffer {
             slots: BTreeMap::new(),
             rules: Vec::new(),
             view: View::Hex,
-            colour: false,
+            color: false,
             ascii: true,
             wide: false,
             fd: true,
@@ -238,7 +238,7 @@ impl Sniffer {
         };
         let mut s = format!("{:05}{between}{id}{between}", slot.interval_ms);
         for (i, byte) in slot.data.iter().enumerate() {
-            let marked = self.colour && slot.changed.get(i).is_some_and(|c| *c != 0);
+            let marked = self.color && slot.changed.get(i).is_some_and(|c| *c != 0);
             let text = match self.view {
                 View::Hex => format!("{byte:02X}"),
                 _ => format!("{byte:08b}"),
@@ -345,7 +345,7 @@ impl Sniffer {
             Some('b') => self.view = toggle(self.view, View::Binary),
             Some('8') => self.view = toggle(self.view, View::BinaryNarrow),
             Some('B') => self.view = toggle(self.view, View::BinaryGap),
-            Some('c') => self.colour = !self.colour,
+            Some('c') => self.color = !self.color,
             Some('@') => self.ascii = !self.ascii,
             Some(' ') => {}
             Some('#') => {
@@ -498,7 +498,7 @@ mod tests {
     #[test]
     fn changes_are_marked_for_the_hold_time() {
         let mut s = seen();
-        s.colour = true;
+        s.color = true;
         assert_eq!(
             rows(&mut s, 300)[0],
             "00257 | ---- 123 | 01 02 \x1b[1m\x1b[31mFF\x1b[0m 04 05 06 07 09 ........"
@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn notched_bits_no_longer_count_as_changes() {
         let mut s = seen();
-        s.colour = true;
+        s.color = true;
         // The third byte of 123 has just changed: notch it.
         s.command("#");
         s.draw(2000);
@@ -631,7 +631,7 @@ mod tests {
         // A file that turns one identifier off and notches a byte of another.
         s.load("<00000124>0.0000000000000000\n<00000123>1.0000FF0000000000\n");
         assert!(s.draw(300).contains("slots=3 >"));
-        s.colour = true;
+        s.color = true;
         s.draw(2000);
         s.on_frame(&frame("123#0102000405060709"), 2100);
         assert!(!rows(&mut s, 2200)[0].contains("\x1b[31m"));

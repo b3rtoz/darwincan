@@ -26,7 +26,7 @@ Options:
   -t <type>     Timestamp: a (absolute), d (delta to the previous frame),
                 z (from the first frame), A (absolute with date)
   -a            Also show the data as ASCII
-  -c            Colour: once for the interface name, twice for the line,
+  -c            Color: once for the interface name, twice for the line,
                 three times for the timestamp as well
   -i            Show the data in binary (lines may exceed 80 characters)
   -S            Show the data bytes in reverse order, marked with '`'
@@ -66,8 +66,8 @@ const UNSUPPORTED: &str = "Nr:8";
 
 const BOLD: &str = "\x1b[1m";
 const RESET: &str = "\x1b[0m";
-/// The colours interfaces get, in the order they are named.
-const COLOURS: [&str; 6] = [
+/// The colors interfaces get, in the order they are named.
+const COLORS: [&str; 6] = [
     "\x1b[34m", "\x1b[31m", "\x1b[32m", "", "\x1b[35m", "\x1b[36m",
 ];
 
@@ -168,9 +168,9 @@ impl Stamper {
     }
 }
 
-/// The line for one frame in the normal view, coloured to `level` (0 to
+/// The line for one frame in the normal view, colored to `level` (0 to
 /// 3) for the interface that is number `nth` of those shown.
-fn coloured_line(
+fn colored_line(
     stamp: &str,
     name: &str,
     width: usize,
@@ -178,12 +178,12 @@ fn coloured_line(
     level: usize,
     nth: usize,
 ) -> String {
-    let colour = format!("{BOLD}{}", COLOURS[nth % COLOURS.len()]);
+    let color = format!("{BOLD}{}", COLORS[nth % COLORS.len()]);
     match level {
         0 => format!(" {stamp} {name:>width$}  {body}"),
-        1 => format!(" {stamp} {colour}{name:>width$}{RESET}  {body}"),
-        2 => format!(" {stamp} {colour}{name:>width$}  {body}{RESET}"),
-        _ => format!(" {colour}{stamp} {name:>width$}  {body}{RESET}"),
+        1 => format!(" {stamp} {color}{name:>width$}{RESET}  {body}"),
+        2 => format!(" {stamp} {color}{name:>width$}  {body}{RESET}"),
+        _ => format!(" {color}{stamp} {name:>width$}  {body}{RESET}"),
     }
 }
 
@@ -285,7 +285,7 @@ fn main() -> ExitCode {
         swap: opts.has('S'),
     };
     let describe = opts.has('e');
-    let colour = opts.count('c');
+    let color = opts.count('c');
     let extra = opts.has('x');
     let monitor_drops = opts.has('d');
     let stay = opts.has('D');
@@ -349,7 +349,7 @@ fn main() -> ExitCode {
     let (tx, rx) = mpsc::channel();
     let mut width = targets.iter().map(|t| t.ifname.len()).max().unwrap_or(0);
     // The interfaces in the order they are first named or seen: each has
-    // its colour, and its count of lost frames.
+    // its color, and its count of lost frames.
     let mut shown: Vec<(String, u64)> = targets
         .iter()
         .filter(|t| t.ifname != ANY_INTERFACE)
@@ -484,12 +484,12 @@ fn main() -> ExitCode {
                 String::new()
             };
             body.push_str(&long_frame_view(frame, indent_sff, view));
-            let mut line = coloured_line(
+            let mut line = colored_line(
                 &console.format(rx_frame.timestamp_ns),
                 name,
                 width,
                 &body,
-                colour,
+                color,
                 nth,
             );
             if describe && frame.is_error() {
@@ -582,9 +582,9 @@ mod tests {
         assert!(dated.ends_with(".123456) "), "{dated}");
     }
 
-    /// The line for one frame without colour.
+    /// The line for one frame without color.
     fn plain_line(stamp: &str, name: &str, width: usize, body: &str) -> String {
-        coloured_line(stamp, name, width, body, 0, 0)
+        colored_line(stamp, name, width, body, 0, 0)
     }
 
     #[test]
@@ -640,33 +640,33 @@ mod tests {
     }
 
     #[test]
-    fn colours_and_drop_counts_match_can_utils() {
+    fn colors_and_drop_counts_match_can_utils() {
         let body = "123   [1]  01";
-        // Once: the interface name, in its interface's colour.
+        // Once: the interface name, in its interface's color.
         assert_eq!(
-            coloured_line("", "vc1", 3, body, 1, 0),
+            colored_line("", "vc1", 3, body, 1, 0),
             "  \x1b[1m\x1b[34mvc1\x1b[0m  123   [1]  01"
         );
         assert_eq!(
-            coloured_line("", "vc2", 3, body, 1, 1),
+            colored_line("", "vc2", 3, body, 1, 1),
             "  \x1b[1m\x1b[31mvc2\x1b[0m  123   [1]  01"
         );
         // The fourth is only bold, and the seventh starts over.
         assert_eq!(
-            coloured_line("", "vc4", 3, body, 1, 3),
+            colored_line("", "vc4", 3, body, 1, 3),
             "  \x1b[1mvc4\x1b[0m  123   [1]  01"
         );
         assert_eq!(
-            coloured_line("", "vc7", 3, body, 1, 6),
+            colored_line("", "vc7", 3, body, 1, 6),
             "  \x1b[1m\x1b[34mvc7\x1b[0m  123   [1]  01"
         );
         // Twice: the line. Three times: the timestamp too.
         assert_eq!(
-            coloured_line("", "vc1", 3, body, 2, 0),
+            colored_line("", "vc1", 3, body, 2, 0),
             "  \x1b[1m\x1b[34mvc1  123   [1]  01\x1b[0m"
         );
         assert_eq!(
-            coloured_line("(1794854338.295894) ", "vc1", 3, body, 3, 0),
+            colored_line("(1794854338.295894) ", "vc1", 3, body, 3, 0),
             " \x1b[1m\x1b[34m(1794854338.295894)  vc1  123   [1]  01\x1b[0m"
         );
         assert_eq!(

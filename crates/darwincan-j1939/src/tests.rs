@@ -398,7 +398,7 @@ fn a_long_message_to_one_address_is_a_connection() {
             .unwrap();
         net.settle();
         let packets = len.div_ceil(7);
-        // Request, clear-to-send, the packets, the acknowledgement.
+        // Request, clear-to-send, the packets, the acknowledgment.
         assert_eq!(net.log.len(), packets + 3, "{len} bytes");
         let rts = net.log[0].2;
         assert_eq!(rts.can_id() & CAN_EFF_MASK, 0x18EC_9080);
@@ -530,7 +530,7 @@ fn a_hold_is_waited_out_and_a_block_can_be_asked_again() {
 
 #[test]
 fn packets_are_sent_again_from_the_last_block_only() {
-    // Each case: the clear-to-send messages that are honoured, then one
+    // Each case: the clear-to-send messages that are honored, then one
     // that is not. 100 bytes are 15 packets.
     type Cts = (u8, u8);
     let cases: [(&[Cts], Cts); 3] = [
@@ -541,7 +541,7 @@ fn packets_are_sent_again_from_the_last_block_only() {
         // acknowledged them.
         (&[(4, 1), (4, 5), (2, 5)], (4, 1)),
     ];
-    for (honoured, refused) in cases {
+    for (honored, refused) in cases {
         let mut net = pair();
         net.nodes[0].set_notices(1, true).unwrap();
         net.nodes[0]
@@ -564,7 +564,7 @@ fn packets_are_sent_again_from_the_last_block_only() {
                 &[17, n, first, 0xFF, 0xFF, 0, 0xEF, 0],
             )
         };
-        for &(n, first) in honoured {
+        for &(n, first) in honored {
             net.nodes[0].on_frame(&cts(n, first), t0, t0, Origin::Bus);
             let seqs: Vec<u8> = std::iter::from_fn(|| net.nodes[0].poll_transmit(t0))
                 .map(|(f, _)| f.data()[0])
@@ -579,7 +579,7 @@ fn packets_are_sent_again_from_the_last_block_only() {
         assert_eq!(notices[0].1.kind, J1939NoticeKind::TxAborted);
         // What the receiver had acknowledged by then: the packets before
         // the block it asked for last.
-        let block = honoured.last().map_or(1, |&(_, first)| u32::from(first));
+        let block = honored.last().map_or(1, |&(_, first)| u32::from(first));
         assert_eq!(notices[0].1.acked, (block - 1) * 7);
     }
 }
@@ -870,7 +870,7 @@ fn a_clear_to_send_while_data_is_going_out_ends_the_session() {
 }
 
 #[test]
-fn an_acknowledgement_before_the_last_packet_is_passed_over() {
+fn an_acknowledgment_before_the_last_packet_is_passed_over() {
     let mut net = sending_to_0x55();
     let t0 = net.now;
     let eoma = from_0x55(&[19, 100, 0, 15, 0xFF, 0, 0xEF, 0]);
@@ -949,7 +949,7 @@ fn messages_to_one_destination_go_one_after_another() {
     let lens: Vec<usize> = net.messages(1).iter().map(|(_, m)| m.data.len()).collect();
     // The single frame does not wait for the connections.
     assert_eq!(lens, [1, 50, 60]);
-    // The second request to send comes after the first's acknowledgement.
+    // The second request to send comes after the first's acknowledgment.
     let cm: Vec<u8> = net
         .log
         .iter()
@@ -1369,7 +1369,7 @@ fn the_frames_of_a_long_message_carry_its_priority() {
             0x0CEB_9080,
             0x0CEB_9080,
             0x0CEB_9080,
-            0x0CEC_8090, // acknowledgement
+            0x0CEC_8090, // acknowledgment
         ]
     );
     assert_eq!(net.messages(1)[0].1.priority, 3);

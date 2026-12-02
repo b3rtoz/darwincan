@@ -7,7 +7,7 @@
 
 use darwincan::Frame;
 
-/// Which of the two identifiers a frame has, for its colour.
+/// Which of the two identifiers a frame has, for its color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Source,
@@ -24,7 +24,7 @@ pub struct Options {
     /// Name the UDS service.
     pub uds: bool,
     /// Red for the source's frames, blue for the destination's.
-    pub colour: bool,
+    pub color: bool,
 }
 
 const RED: &str = "\x1b[31m";
@@ -260,12 +260,12 @@ pub fn line(stamp: &str, ifname: &str, frame: &Frame, side: Side, options: &Opti
         }
         _ => s.push_str("[??]"),
     }
-    if options.colour {
-        let colour = match side {
+    if options.color {
+        let color = match side {
             Side::Source => RED,
             Side::Destination => BLUE,
         };
-        format!("{colour}{s}{RESET}")
+        format!("{color}{s}{RESET}")
     } else {
         s
     }
@@ -351,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn text_names_and_colour_follow_the_data() {
+    fn text_names_and_color_follow_the_data() {
         let ascii = Options {
             ascii: true,
             ..Options::default()
@@ -395,16 +395,16 @@ mod tests {
         ] {
             assert_eq!(show(frame, uds), expected, "{frame}");
         }
-        let colour = Options {
-            colour: true,
+        let color = Options {
+            color: true,
             ..Options::default()
         };
         assert_eq!(
-            show("7E0#32", colour),
+            show("7E0#32", color),
             "\x1b[31m vcan9  7E0  [1]  [FC] FC: 2 = OVFLW # BS: 0 = off # STmin: 0x00 = 0 ms\x1b[0m"
         );
         assert_eq!(
-            show("7E8#F0", colour),
+            show("7E8#F0", color),
             "\x1b[34m vcan9  7E8  [1]  [??]\x1b[0m"
         );
     }

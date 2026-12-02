@@ -4,6 +4,29 @@ This file records what changes in each release of darwinCAN. The newest release 
 
 darwinCAN has no stable interface before version 1.0: any release may change the Rust, C and Python interfaces and the protocol between the daemon and its clients. The daemon, the libraries and the programs that use them must always come from the same release.
 
+## Unreleased
+
+### Changed
+
+- **Interface names follow Linux.** An adapter is now called the lowest `can<N>` that is free, in the order adapters are found, and the daemon no longer saves that name. In 0.1.0 every adapter that had ever been plugged in kept its name for good, so new adapters got ever higher numbers and a name could only be freed by editing a file ([#1](https://github.com/b3rtoz/darwincan/issues/1)).
+- **A name you set is kept.** `canctl link set <interface> name <name>` saves the name for that adapter: it has it every time it is plugged in, in any USB port, and nothing else gets it meanwhile. `canctl link set can0 name can0` keeps a number in the same way. If you use several adapters and rely on their names, set them once after upgrading.
+- For an adapter without a serial number (the classic PCAN-USB) a name is saved for the USB port it is in, and `canctl` says so.
+- When the daemon first reads the names saved by 0.1.0, it drops the `can<N>` names and keeps the others. A `can<N>` name that you set on purpose has to be set once more. The file as it was is kept beside the new one, as `interfaces.before-upgrade`.
+- The protocol between the daemon and its clients is at version 8.
+
+### Added
+
+- `canctl link forget <name>` stops keeping a name, without stopping the daemon.
+- `canctl link show` marks the interfaces whose name is kept, and lists the names kept for adapters that are not plugged in. Those extra lines have `kept` in the second column: a script that reads the first column as the list of interfaces should skip them.
+- The daemon's log says why an adapter was not given the lowest free name, and a name that is refused because it is kept for an adapter says which adapter and how to free it.
+- Rust: `Control::forget` and `Control::kept_names`.
+
+### Fixed
+
+- A file of saved names that cannot be read is left as it is. It was treated as empty and then written over.
+- `canctl` reports an error when a name could not be saved to the file, where it used to report success.
+- The daemon starts when the name of a virtual interface it is to create is kept for an adapter. It says so and leaves that virtual interface out, where it used to refuse to start.
+
 ## 0.1.0 (2026-11-18)
 
 The first public release. It has been developed and tested on macOS 26 on Apple silicon. See [docs/roadmap.md](docs/roadmap.md) for the state of each part and for the known limitations.
@@ -49,7 +72,7 @@ The first public release. It has been developed and tested on macOS 26 on Apple 
 ### Licensing
 
 - The daemon (`crates/darwincand`) is licensed under GPL-2.0-only, because its hardware backends are derived from the Linux kernel's CAN drivers.
-- The libraries, the protocol crates, the tools and the Python package are licensed under MIT or Apache-2.0, at your option. A program talks to the daemon over a socket and does not link it, so a program built on darwinCAN may carry any licence.
+- The libraries, the protocol crates, the tools and the Python package are licensed under MIT or Apache-2.0, at your option. A program talks to the daemon over a socket and does not link it, so a program built on darwinCAN may carry any license.
 
 ### Installing
 

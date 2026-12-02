@@ -29,7 +29,7 @@ Run `darwincand install` again if the `darwincand` executable moves to a differe
 | `--vcan <name>` | Create a virtual interface. The option may be repeated. The default is `vcan0` |
 | `--no-vcan` | Do not create `vcan0` |
 | `--no-hardware` | Do not look for USB adapters |
-| `--names <file>` | The file in which the names of hardware interfaces are kept |
+| `--names <file>` | The file in which the names given to hardware interfaces with `canctl link set <interface> name <name>` are kept |
 | `--timing-log <ms>` | Log anything that holds a frame up for longer than this, to help find timing faults |
 | `--memory-limit <MiB>` | How much ISO-TP and J1939 message data, waiting to be sent or to be read, all programs together may make the daemon hold. The default is 1024. A program that sends more waits |
 
@@ -51,6 +51,8 @@ canctl link set can0 up type can bitrate 500000 dbitrate 2000000 fd on
 canctl link set can0 up type can bitrate 500000 listen-only on
 canctl link set can0 down
 canctl link set can0 name chassis        # rename; the adapter keeps the name
+canctl link set can0 name can0           # keep the number it has
+canctl link forget chassis               # stop keeping a name
 ```
 
 | Setting | Meaning |
@@ -65,7 +67,9 @@ Settings are remembered while an interface is down, so the two-step form (`link 
 
 `canctl` also has short forms of its own: `canctl up can0 bitrate 500000`, `canctl down can0`, `canctl add-vcan vcan1`.
 
-[hardware.md](hardware.md) describes which adapters are supported and how interface names are assigned and kept.
+A hardware interface is called the first `can<N>` that is free when its adapter is found, as on Linux, so its number depends on what else is plugged in. A name set with `name` is kept for the adapter: it has that name every time, and nothing else gets it meanwhile. `canctl link show` marks the interfaces whose name is kept and lists the names kept for adapters that are not plugged in. `canctl link forget <name>` stops keeping one; an interface that has the name goes on having it until its adapter is unplugged. `forget` is darwinCAN's own: on Linux the same is done by removing a udev rule.
+
+[hardware.md](hardware.md) describes which adapters are supported and how they are recognized.
 
 ## The tools
 
@@ -92,7 +96,7 @@ Every tool prints its options with `-h`.
 candump vcan0                                   # everything on vcan0
 candump -ta can0,123:7FF vcan0                  # absolute timestamps, a filter, two interfaces
 candump -e can0                                 # with error frames
-candump -x -c can0 can1                         # sent or received, and a colour for each interface
+candump -x -c can0 can1                         # sent or received, and a color for each interface
 candump -d can0                                 # say when this program lost frames
 cansniffer -c can0                              # one row for each identifier; changes in red
 isotpdump -s 7E0 -d 7E8 -u -ta can0             # an ISO-TP exchange, with UDS names
@@ -158,7 +162,7 @@ The following differences are worth knowing:
 - **`candump -x` shows `TX` for a frame that any program on this Mac sent** and `RX` for one that came from the bus, as on Linux. `candump -d` reports frames that `candump` itself lost by reading too slowly, which is the only place a frame can be lost here. `candump -D` waits for an interface that goes away and picks it up again when it is back under its name.
 - **CAN FD frames are logged as current can-utils logs them,** with the CAN FD bit in the flags digit (`123##5...` for a frame with bit rate switching, where older versions wrote `123##1...`). Both forms are read.
 - **`cangen` always keeps its gaps from a running clock.** With `-a` it also makes up the time when a frame went out late, so that the rate holds.
-- **`cansniffer` takes its commands as lines,** as on Linux: a letter and ENTER. It was compared with can-utils 2023.03 for its screen in each mode, its filters and its settings file. Colour in the binary modes marks whole bytes; how the original marks them there was not checked.
+- **`cansniffer` takes its commands as lines,** as on Linux: a letter and ENTER. It was compared with can-utils 2023.03 for its screen in each mode, its filters and its settings file. Color in the binary modes marks whole bytes; how the original marks them there was not checked.
 - **`isotpdump` shows frames that carry an address byte** with `-x` and `-X`, although the ISO-TP sockets do not support extended addressing yet.
 - **A frame you send on a hardware interface is shown once it has been on the bus**, with the adapter's timestamp. A frame that nobody acknowledges is not shown.
 - **The J1939 tools need an interface to be named.** On Linux some of them fall back to `can0` or to every interface; here only `j1939acd` falls back to `can0`.

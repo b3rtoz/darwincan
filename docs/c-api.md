@@ -1,6 +1,6 @@
 # Using darwinCAN from C
 
-This guide explains how to build a C or C++ program on darwinCAN, and how to bring a Linux SocketCAN program over to it. The reference for each function is the header itself, [`darwincan.h`](../crates/darwincan/include/darwincan.h); this guide covers what the header cannot: installing, porting, and the places where behaviour differs from Linux. The broadcast manager and J1939 each have a header of their own, [`darwincan_bcm.h`](../crates/darwincan/include/darwincan_bcm.h) and [`darwincan_j1939.h`](../crates/darwincan/include/darwincan_j1939.h).
+This guide explains how to build a C or C++ program on darwinCAN, and how to bring a Linux SocketCAN program over to it. The reference for each function is the header itself, [`darwincan.h`](../crates/darwincan/include/darwincan.h); this guide covers what the header cannot: installing, porting, and the places where behavior differs from Linux. The broadcast manager and J1939 each have a header of their own, [`darwincan_bcm.h`](../crates/darwincan/include/darwincan_bcm.h) and [`darwincan_j1939.h`](../crates/darwincan/include/darwincan_j1939.h).
 
 The things that are the same in every language (how a program reaches the bus, what a timestamp and a send mean, what happens when an adapter is unplugged) are described in [application-guide.md](application-guide.md). For Python, see [python.md](python.md).
 
@@ -44,7 +44,7 @@ To build without installing, point the compiler at the build directory. Naming t
 cc -I crates/darwincan/include prog.c target/release/libdarwincan.a -o prog
 ```
 
-The library has no dependencies beyond the system's. It is licensed under MIT or Apache-2.0, so a program that links it may carry any licence; the daemon is GPL-2.0-only, and programs only talk to it over a socket.
+The library has no dependencies beyond the system's. It is licensed under MIT or Apache-2.0, so a program that links it may carry any license; the daemon is GPL-2.0-only, and programs only talk to it over a socket.
 
 ### The daemon
 
@@ -197,7 +197,7 @@ The following works as it does on Linux and is worth knowing:
 - **A send on an interface that is down fails at once,** with `DCAN_ERROR_INTERFACE_DOWN`, as `write` fails with `ENETDOWN`. So does a send on an interface that is bus-off, or whose adapter was unplugged (`DCAN_ERROR_INTERFACE_REMOVED`). A frame that the daemon accepted and the adapter then could not send, because nothing on the bus acknowledges it, is not reported by the send on either system. Here a later `dcan_raw_recv` on the same socket returns `DCAN_ERROR_TRANSMIT_FAILED` once the adapter's buffer is full.
 - **A slow reader loses frames; it never slows the bus.** The daemon keeps some 16,000 frames for each socket and drops what does not fit. `dcan_rx_info.dropped` counts the frames a socket has lost so far, as `SO_RXQ_OVFL` does.
 - **One socket can cover every interface.** Open it with `dcan_raw_open(DCAN_ANY)`, which corresponds to binding to interface index 0 on Linux. It also hears interfaces that appear later. Each frame says in `dcan_rx_info.ifindex` which interface it was on, and sending is done with `dcan_raw_sendto` and an index.
-- **An adapter has the same name every time.** The daemon remembers the name of each adapter channel by serial number and channel, so `can0` is the same connector whatever else is plugged in, and in whatever order. `canctl link set can0 name chassis` (or `dcan_interface_rename`) gives it a name of your choosing, which it also keeps. An adapter with no serial number of its own (the classic PCAN-USB) is known by the USB port it is plugged into, and gets a different name in another port.
+- **Interfaces are numbered as they are found, as on Linux.** An adapter is called the first `can<N>` that is free, so its number can change with what else is plugged in. `canctl link set can0 name chassis` (or `dcan_interface_rename`) gives it a name of your choosing, which it has every time from then on; `canctl link set can0 name can0` keeps a number in the same way, and `canctl link forget <name>` stops keeping a name. An adapter with no serial number of its own (the classic PCAN-USB) is known by the USB port it is plugged into, so a name kept for it holds in that port only.
 - **Your own frames come back when they are on the bus,** not when they are sent. With `dcan_raw_set_recv_own_msgs`, a frame is delivered once the adapter reports that it was sent and acknowledged, and it carries the time at which it was on the bus. A frame that nobody acknowledges does not come back.
 
 ### Not there
@@ -258,7 +258,7 @@ for (;;) {
 }
 ```
 
-The descriptor is readable exactly when a receive with a timeout of 0 would return something, whether that is still on its way from the daemon or already inside the library. After waiting, receive with a timeout of 0, not with one that blocks: now and then the descriptor is readable for something that is not a frame for you (an acknowledgement, or news about the interface), and the receive then returns 0.
+The descriptor is readable exactly when a receive with a timeout of 0 would return something, whether that is still on its way from the daemon or already inside the library. After waiting, receive with a timeout of 0, not with one that blocks: now and then the descriptor is readable for something that is not a frame for you (an acknowledgment, or news about the interface), and the receive then returns 0.
 
 The descriptor is for waiting and nothing else. Never `read`, `write` or `close` it; it lasts until the handle is closed.
 
@@ -438,7 +438,7 @@ dcan_interface_up(control, "can0", &config);
 dcan_control_close(control);
 ```
 
-Initialise a `struct dcan_bus_config` with designated initialisers, as above, so that the fields not named are zero: a zero `data_bitrate` means classic CAN only, and a zero sample point means the usual one for the bitrate. The settings belong to the daemon and outlive the program; a second program that brings an interface up with other settings changes them for everyone using it.
+Initialize a `struct dcan_bus_config` with designated initializers, as above, so that the fields not named are zero: a zero `data_bitrate` means classic CAN only, and a zero sample point means the usual one for the bitrate. The settings belong to the daemon and outlive the program; a second program that brings an interface up with other settings changes them for everyone using it.
 
 ## Versions
 
